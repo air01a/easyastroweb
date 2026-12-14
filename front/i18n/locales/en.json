@@ -1,5 +1,29 @@
 {
     "home": {
         "observatoryWelcome": "Today at {{observatory}}"
+    },
+    "config": {
+        "driverConfig": "Hardware driver",
+        "driverConfigDesc": "Choose the driver (simulator, Alpaca, INDI) and its devices."
+    },
+    "driver": {
+        "title": "Hardware driver",
+        "loading": "Loading driver configuration...",
+        "driver": "Driver",
+        "names": {"simulator": "Simulator", "alpaca": "ASCOM Alpaca", "indi": "INDI"},
+        "simulatorHelp": "The simulator replays FITS images: their folders are set in the general configuration.",
+        "host": "Host",
+        "port": "Port",
+        "discover": "Read devices from server",
+        "discovering": "Reading devices...",
+        "devicesFound": "{{count}} device(s) found on the server",
+        "none": "(none)",
+        "deviceName": "INDI device name",
+        "devices": {"telescope": "Mount", "camera": "Camera", "focuser": "Focuser", "filterwheel": "Filter wheel"},
+        "test": "Test connection",
+        "testing": "Testing...",
+        "save": "Save and apply",
+        "saving": "Applying...",
+        "saved": "Driver applied: {{connected}}/{{total}} devices connected"
     }
 }

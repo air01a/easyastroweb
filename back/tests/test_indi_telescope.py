@@ -170,3 +170,10 @@ def test_change_filter_uses_config_index_plus_one(scope, indi_server):
     assert scope.change_filter("G") is True
     assert scope.client.get_value(indi_server["filterwheel"], "FILTER_SLOT", "FILTER_SLOT_VALUE") == 3
     assert scope.change_filter("Unknown") is False
+
+
+def test_status_strings_are_empty_when_not_connected():
+    # /status/connected_hardware exige des chaînes : None y provoquait une erreur 500.
+    t = IndiTelescope("127.0.0.1", 1, {"telescope": "x"})
+    assert t.get_telescope_location() == ""
+    assert t.get_utc_date() == ""

@@ -199,7 +199,7 @@ class IndiTelescope(TelescopeInterface):
         lon = self.client.get_value(self.telescope, "GEOGRAPHIC_COORD", "LONG")
         elev = self.client.get_value(self.telescope, "GEOGRAPHIC_COORD", "ELEV")
         if lat is None or lon is None:
-            return None
+            return ""  # la route de statut exige une chaîne
         if lon > 180.0:
             lon -= 360.0
         return f"{round(lat, 6)}°, {round(lon, 6)}°, {round(elev or 0.0, 2)}m"

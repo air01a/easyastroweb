@@ -1,3 +1,4 @@
+import os
 import shutil
 import socket
 import subprocess
@@ -36,15 +37,20 @@ def _free_port() -> int:
 
 
 @pytest.fixture(scope="session")
-def indi_server():
+def indi_server(tmp_path_factory):
     """indiserver + simulateurs sur un port libre ; sauté si INDI n'est pas installé."""
     if shutil.which("indiserver") is None or any(shutil.which(s) is None for s in SIMULATORS):
         pytest.skip("indiserver ou simulateurs INDI absents")
     port = _free_port()
+    # HOME temporaire : les simulateurs enregistrent leur configuration dans ~/.indi,
+    # et les tests ne doivent pas toucher celle de l'utilisateur.
+    env = {**os.environ, "HOME": str(tmp_path_factory.mktemp("home"))}
     proc = subprocess.Popen(
-        ["indiserver", "-p", str(port), *SIMULATORS],
+        # Socket local propre (-u) : sinon un indiserver déjà lancé bloque le démarrage.
+        ["indiserver", "-p", str(port), "-u", str(tmp_path_factory.mktemp("indi") / "sock"), *SIMULATORS],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
+        env=env,
     )
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
