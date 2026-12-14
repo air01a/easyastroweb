@@ -18,6 +18,7 @@ const ToolsDashboard = lazy(() => import("./tools/tools"));
 const ObservatoryConfig = lazy(() => import("./config/observatories"));
 const TelescopeConfig = lazy(() => import("./config/telescopes"));
 const GeneralConfig = lazy(() => import("./config/general"));
+const DriverConfigPage = lazy(() => import("./config/driver"));
 const FocusHelper = lazy(()=>import("./focus/focus-helper"));
 const Map = lazy(()=>import("./map/celestial"));
 
@@ -116,6 +117,14 @@ function App() {
             element={
               <Suspense fallback={<div>Chargement de la configuration générale...</div>}>
                 <GeneralConfig />
+              </Suspense>
+            }
+          />
+          <Route
+            path="tools/driver"
+            element={
+              <Suspense fallback={<div>Chargement de la configuration du pilote...</div>}>
+                <DriverConfigPage />
               </Suspense>
             }
           />

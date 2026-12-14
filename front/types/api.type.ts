@@ -70,3 +70,21 @@ export interface AutofocusResult {
 }
 
 export type FwhmResults = [FwhmPoint[], AutofocusResult ];
+
+export type DriverName = "simulator" | "alpaca" | "indi";
+export type DeviceKey = "telescope" | "camera" | "focuser" | "filterwheel";
+
+export interface DriverConfig {
+  driver: DriverName;
+  alpaca: { host: string; port: number };
+  indi: { host: string; port: number } & Record<DeviceKey, string>;
+}
+
+export interface DeviceTestResult {
+  name: string;
+  connected: boolean;
+  error: string;
+}
+
+export type DriverTestResult = Record<DeviceKey, DeviceTestResult>;
+export type IndiDevices = Record<DeviceKey, string[]>;

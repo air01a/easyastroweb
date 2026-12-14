@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { Settings, Telescope, MapPin, CameraIcon, Focus, MapIcon } from "lucide-react";
+import { Settings, Telescope, MapPin, CameraIcon, Focus, MapIcon, Cable } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 
 const ToolsDashboard: React.FC = () => {
@@ -36,6 +36,12 @@ const ToolsDashboard: React.FC = () => {
       description: t('config.observatoryConfigDesc'),
       icon: <MapPin className="w-8 h-8 text-purple-600" />,
       route: "/tools/observatories",
+    },
+    {
+      title: t('config.driverConfig'),
+      description: t('config.driverConfigDesc'),
+      icon: <Cable className="w-8 h-8 text-teal-600" />,
+      route: "/tools/driver",
     },
     {
       title: t('config.generalConfig'),

@@ -1,5 +1,5 @@
 // services/api.ts
-import type { PlanType, DarkLibraryType, DarkLibraryProcessType, PlansHistory, ImageSettings, FhwmType, FwhmResults} from "../types/api.type";
+import type { PlanType, DarkLibraryType, DarkLibraryProcessType, PlansHistory, ImageSettings, FhwmType, FwhmResults, DriverConfig, DriverTestResult, IndiDevices} from "../types/api.type";
 import type { ConfigItems } from "../store/config.type";
 import type {Field} from '../types/dynamicform.type'
 
@@ -65,6 +65,23 @@ export class ApiService {
     return this.request<ConfigItems>('/config', {
       method: 'GET'
     });
+  }
+
+  async getDriver(): Promise<DriverConfig> {
+    return this.request<DriverConfig>('/driver', { method: 'GET' });
+  }
+
+  async setDriver(config: DriverConfig): Promise<{ driver: DriverConfig; connected: Record<string, boolean> }> {
+    return this.request('/driver', { method: 'POST', body: JSON.stringify(config) });
+  }
+
+  async testDriver(config: DriverConfig): Promise<DriverTestResult> {
+    return this.request<DriverTestResult>('/driver/test', { method: 'POST', body: JSON.stringify(config) });
+  }
+
+  async getIndiDevices(host: string, port: number): Promise<IndiDevices> {
+    const query = new URLSearchParams({ host, port: String(port) });
+    return this.request<IndiDevices>(`/driver/indi/devices?${query}`, { method: 'GET' });
   }
 
   async getConfigScheme(): Promise<Field[]> {

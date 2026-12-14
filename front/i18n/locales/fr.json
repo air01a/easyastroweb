@@ -122,7 +122,9 @@
         "darkDesc":"Gestion des darks",
         "tools":"Outils",
         "focus":"Focus",
-        "focusDesc":"Aide au focus"
+        "focusDesc":"Aide au focus",
+        "driverConfig":"Pilote matériel",
+        "driverConfigDesc":"Choisir le pilote (simulateur, Alpaca, INDI) et ses appareils."
     },
     "details": {
         "ra":"RA",
@@ -178,5 +180,25 @@
         "camera":"Caméra",
         "telescope":"Télescope",
         "mount":"Monture"
+    },
+    "driver": {
+        "title":"Pilote matériel",
+        "loading":"Chargement de la configuration du pilote...",
+        "driver":"Pilote",
+        "names": {"simulator":"Simulateur", "alpaca":"ASCOM Alpaca", "indi":"INDI"},
+        "simulatorHelp":"Le simulateur rejoue des images FITS : leurs dossiers se règlent dans la configuration générale.",
+        "host":"Hôte",
+        "port":"Port",
+        "discover":"Lire les appareils du serveur",
+        "discovering":"Lecture des appareils...",
+        "devicesFound":"{{count}} appareil(s) trouvé(s) sur le serveur",
+        "none":"(aucun)",
+        "deviceName":"Nom de l'appareil INDI",
+        "devices": {"telescope":"Monture", "camera":"Caméra", "focuser":"Focuser", "filterwheel":"Roue à filtres"},
+        "test":"Tester la connexion",
+        "testing":"Test en cours...",
+        "save":"Enregistrer et appliquer",
+        "saving":"Application...",
+        "saved":"Pilote appliqué : {{connected}}/{{total}} appareils connectés"
     }
 }
