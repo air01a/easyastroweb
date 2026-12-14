@@ -54,13 +54,12 @@ def get_driver() -> Dict[str, Any]:
 def set_driver(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
     """Valide, enregistre puis bascule sur le pilote demandé."""
     cfg = _validated(payload)
-    if telescope_state.plan_active:
-        raise HTTPException(status_code=409, detail="Observation en cours : changement de pilote impossible")
-    driver_config.save_driver_config(cfg)
+    # Bascule d'abord : la configuration n'est enregistrée que si le pilote a été appliqué.
     try:
         telescope_interface.switch(cfg)
     except DriverBusyError as e:
-        raise HTTPException(status_code=409, detail=str(e))
+        raise HTTPException(status_code=409, detail=f"Changement de pilote impossible : {e}")
+    driver_config.save_driver_config(cfg)
     return {"driver": cfg, "connected": _connection_status()}
 
 

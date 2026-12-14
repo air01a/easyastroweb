@@ -36,6 +36,11 @@ class IndiProperty:
     label: str = ""
     perm: str = "rw"
     values: Dict[str, Any] = field(default_factory=dict)
+    # Numéro du dernier message reçu (compteur global du client) : permet de
+    # distinguer la réponse à une commande d'une mise à jour antérieure.
+    gen: int = 0
+    # Nombre de messages reçus avec l'état Busy (le pilote a pris une commande).
+    busy_seen: int = 0
 
 
 @dataclass
@@ -82,6 +87,7 @@ class IndiClient:
         self._props: Dict[str, Dict[str, IndiProperty]] = {}
         self._blobs: Dict[str, IndiBlob] = {}
         self.messages: List[str] = []  # derniers messages des pilotes
+        self._seq = 0
         self._cond = threading.Condition()
         self._sock: Optional[socket.socket] = None
         self._reader: Optional[threading.Thread] = None
@@ -149,6 +155,8 @@ class IndiClient:
                 if kind != "blob":
                     prop.values[child.get("name")] = _parse_value(kind, child.text)
             with self._cond:
+                self._seq += 1
+                prop.gen = self._seq
                 self._props.setdefault(device, {})[prop.name] = prop
                 self._cond.notify_all()
         elif tag.startswith("set") and tag.endswith("Vector"):
@@ -163,14 +171,20 @@ class IndiClient:
                     return
                 if elem.get("state"):
                     prop.state = elem.get("state")
+                    if prop.state == "Busy":
+                        prop.busy_seen += 1
                 for child in elem:
                     if kind == "blob":
                         self._store_blob(device, child)
                     else:
                         prop.values[child.get("name")] = _parse_value(prop.kind, child.text)
+                self._seq += 1
+                prop.gen = self._seq
                 self._cond.notify_all()
 
     def _store_blob(self, device: str, child) -> None:
+        if child.get("name") == "CCD2":  # puce de guidage : pas une image de la caméra principale
+            return
         fmt = child.get("format", "")
         raw = base64.b64decode("".join((child.text or "").split()))
         if fmt.endswith(".z"):
@@ -217,6 +231,7 @@ class IndiClient:
             logger.error(f"[INDI] - Serveur {self.host}:{self.port} injoignable : {e}")
             return False
         sock.settimeout(None)
+        self._forget()  # l'état d'une connexion précédente ne vaut plus rien
         self._sock = sock
         self._reset_parser()
         self._reader = threading.Thread(target=self._read_loop, name="indi-reader", daemon=True)
@@ -227,8 +242,19 @@ class IndiClient:
     def is_connected(self) -> bool:
         return self._sock is not None
 
+    def _forget(self) -> None:
+        with self._cond:
+            self._props.clear()
+            self._blobs.clear()
+            self._cond.notify_all()
+
+    def _connection_lost(self) -> None:
+        self._sock = None
+        self._forget()
+
     def disconnect(self) -> None:
-        sock, self._sock = self._sock, None
+        sock = self._sock
+        self._connection_lost()
         if sock is not None:
             try:
                 sock.shutdown(socket.SHUT_RDWR)
@@ -251,10 +277,8 @@ class IndiClient:
                 logger.error(f"[INDI] - Flux XML invalide, analyse réinitialisée : {e}")
                 self._reset_parser()
         if self._sock is sock:
-            self._sock = None
+            self._connection_lost()
             logger.warning("[INDI] - Connexion au serveur perdue")
-        with self._cond:
-            self._cond.notify_all()
 
     def send(self, xml: str) -> None:
         if self._sock is None:
@@ -279,10 +303,6 @@ class IndiClient:
         items = "".join(
             f"<one{tag} name={quoteattr(k)}>{escape(v)}</one{tag}>" for k, v in values.items()
         )
-        with self._cond:
-            prop = self._props.get(device, {}).get(name)
-            if prop is not None:
-                prop.state = "Busy"  # le pilote répondra par Ok ou Alert
         self.send(f"<new{tag}Vector device={quoteattr(device)} name={quoteattr(name)}>{items}</new{tag}Vector>")
 
     def set_number(self, device: str, name: str, values: Dict[str, float]) -> None:
@@ -297,17 +317,51 @@ class IndiClient:
         values.update({k: "Off" for k in (off or [])})
         self._new_vector("switch", device, name, values)
 
-    def wait_state(self, device: str, name: str, timeout: float, accept=("Ok", "Idle")) -> str:
-        """Attend que la propriété quitte l'état Busy. Renvoie l'état final (ou Busy si délai dépassé)."""
+    def mark(self, device: str, name: str) -> int:
+        """Numéro du dernier message de la propriété (-1 si absente), à prendre avant d'envoyer."""
+        prop = self.get_property(device, name)
+        return prop.gen if prop else -1
+
+    def busy_count(self, device: str, name: str) -> int:
+        prop = self.get_property(device, name)
+        return prop.busy_seen if prop else 0
+
+    def wait_for(self, predicate, timeout: float) -> bool:
+        """Attend que predicate() soit vrai (évalué à chaque message). False si délai ou coupure."""
         deadline = time.monotonic() + timeout
         with self._cond:
             while True:
-                prop = self._props.get(device, {}).get(name)
-                state = prop.state if prop else "Alert"
+                if predicate():
+                    return True
                 remaining = deadline - time.monotonic()
-                if state in accept or state == "Alert" or remaining <= 0 or self._sock is None:
-                    return state
+                if remaining <= 0 or self._sock is None:
+                    return False
                 self._cond.wait(min(remaining, 1.0))
+
+    def wait_update(
+        self, device: str, name: str, since: int, timeout: float, until=None, busy_ok: bool = False
+    ) -> str:
+        """Attend une réponse du pilote postérieure à `since` (voir mark), hors état Busy.
+
+        `until(prop)` ajoute une condition (valeur atteinte). `busy_ok` accepte Busy comme
+        état final (TELESCOPE_TRACK_STATE reste Busy tant que la monture suit). Renvoie l'état final
+        (Ok, Idle, Alert), « Timeout » ou « Disconnected ».
+        """
+        result = {}
+
+        def done() -> bool:
+            prop = self._props.get(device, {}).get(name)
+            if prop is None or prop.gen <= since:
+                return False
+            settled = busy_ok or prop.state != "Busy"
+            if prop.state == "Alert" or (settled and (until is None or until(prop))):
+                result["state"] = prop.state
+                return True
+            return False
+
+        if self.wait_for(done, timeout):
+            return result["state"]
+        return "Disconnected" if self._sock is None else "Timeout"
 
     def enable_blob(self, device: str, mode: str = "Also") -> None:
         self.send(f"<enableBLOB device={quoteattr(device)}>{mode}</enableBLOB>")
@@ -332,9 +386,10 @@ class IndiClient:
             return False
         if prop.values.get("CONNECT"):
             return True
+        since = self.mark(device, "CONNECTION")
         self.set_switch(device, "CONNECTION", ["CONNECT"], ["DISCONNECT"])
-        state = self.wait_state(device, "CONNECTION", timeout)
-        connected = bool(self.get_value(device, "CONNECTION", "CONNECT")) and state != "Alert"
+        state = self.wait_update(device, "CONNECTION", since, timeout, until=lambda p: p.values.get("CONNECT"))
+        connected = bool(self.get_value(device, "CONNECTION", "CONNECT")) and state in ("Ok", "Idle")
         if not connected:
             logger.error(f"[INDI] - Connexion de « {device} » refusée (état {state})")
         return connected

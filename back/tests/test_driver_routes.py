@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from models.state import telescope_state
 from routes import driver as driver_routes
 from services import driver_config
-from services.telescope_interface import TelescopeProxy
+from services.telescope_interface import DriverBusyError, TelescopeProxy
 
 
 @pytest.fixture
@@ -50,8 +50,11 @@ def test_post_invalid_config_is_400_and_not_saved(api):
     assert not driver_config.DRIVER_PATH.exists()
 
 
-def test_post_during_observation_is_409(api, monkeypatch):
-    monkeypatch.setattr(telescope_state, "plan_active", True)
+def test_post_refused_by_switch_is_409_and_not_saved(api, monkeypatch):
+    def busy(self, cfg):
+        raise DriverBusyError("une observation est en cours")
+
+    monkeypatch.setattr(TelescopeProxy, "switch", busy)
     cfg = api.get("/driver").json()
     assert api.post("/driver", json=cfg).status_code == 409
     assert not driver_config.DRIVER_PATH.exists()

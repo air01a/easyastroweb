@@ -53,8 +53,10 @@ def test_set_number_is_acknowledged(client, indi_server):
     focuser = indi_server["focuser"]
     assert client.connect_device(focuser)
     assert client.wait_property(focuser, "ABS_FOCUS_POSITION", timeout=5) is not None
+    since = client.mark(focuser, "ABS_FOCUS_POSITION")
     client.set_number(focuser, "ABS_FOCUS_POSITION", {"FOCUS_ABSOLUTE_POSITION": 1234})
-    assert client.wait_state(focuser, "ABS_FOCUS_POSITION", timeout=30) == "Ok"
+    until = lambda p: p.values["FOCUS_ABSOLUTE_POSITION"] == 1234  # noqa: E731
+    assert client.wait_update(focuser, "ABS_FOCUS_POSITION", since, timeout=30, until=until) == "Ok"
     assert client.get_value(focuser, "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION") == 1234
 
 

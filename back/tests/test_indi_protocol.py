@@ -110,3 +110,100 @@ def test_message_without_device_is_ignored():
     client = IndiClient()
     client.feed(b'<message timestamp="2026-12-14T10:00:00" message="hello"/>' + DEF_SWITCH)
     assert client.devices() == ["Telescope Simulator"]
+
+
+# --------------------------------------------------- attente de la réponse du pilote
+
+import threading
+import time as _time
+
+from services.drivers.indi_client import IndiError
+
+
+class _FakeSocket:
+    def __init__(self):
+        self.sent = []
+
+    def sendall(self, data):
+        self.sent.append(data)
+
+
+def _connected_client():
+    client = IndiClient()
+    client._sock = _FakeSocket()
+    client.feed(DEF_NUMBER)
+    return client
+
+
+def _feed_later(client, delay, data):
+    threading.Timer(delay, client.feed, args=(data,)).start()
+
+
+def _eq(state, ra):
+    return (
+        f'<setNumberVector device="Telescope Simulator" name="EQUATORIAL_EOD_COORD" state="{state}">'
+        f'<oneNumber name="RA">{ra}</oneNumber></setNumberVector>'
+    ).encode()
+
+
+def test_stale_periodic_ok_does_not_end_the_wait():
+    client = _connected_client()
+    dev, prop = "Telescope Simulator", "EQUATORIAL_EOD_COORD"
+    since = client.mark(dev, prop)
+    client.set_number(dev, prop, {"RA": 8.0, "DEC": 10.0})
+    _feed_later(client, 0.2, _eq("Ok", 5.5))   # mise à jour périodique, anciennes coordonnées
+    _feed_later(client, 0.4, _eq("Busy", 6.0))  # le pilote prend la commande
+    _feed_later(client, 0.6, _eq("Ok", 8.0))    # fin du pointage
+    start = _time.monotonic()
+    state = client.wait_update(dev, prop, since, timeout=5, until=lambda p: abs(p.values["RA"] - 8.0) < 0.01)
+    assert state == "Ok"
+    assert _time.monotonic() - start >= 0.55
+    assert client.get_value(dev, prop, "RA") == 8.0
+
+
+def test_wait_update_ignores_messages_older_than_mark():
+    client = _connected_client()
+    dev, prop = "Telescope Simulator", "EQUATORIAL_EOD_COORD"
+    client.feed(_eq("Ok", 5.5))
+    since = client.mark(dev, prop)
+    assert client.wait_update(dev, prop, since, timeout=0.3) == "Timeout"
+
+
+def test_send_does_not_fake_busy_state():
+    client = _connected_client()
+    client.set_number("Telescope Simulator", "EQUATORIAL_EOD_COORD", {"RA": 8.0})
+    assert client.get_property("Telescope Simulator", "EQUATORIAL_EOD_COORD").state == "Idle"
+
+
+def test_busy_count_counts_driver_busy_messages():
+    client = _connected_client()
+    dev, prop = "Telescope Simulator", "EQUATORIAL_EOD_COORD"
+    before = client.busy_count(dev, prop)
+    client.feed(_eq("Busy", 6.0) + _eq("Ok", 7.0) + _eq("Busy", 7.5))
+    assert client.busy_count(dev, prop) == before + 2
+
+
+def test_connection_loss_forgets_properties():
+    client = _connected_client()
+    client._connection_lost()
+    assert client.devices() == []
+    assert not client.is_connected()
+
+
+def test_blob_from_secondary_chip_is_ignored():
+    client = IndiClient()
+    data = base64.b64encode(b"SIMPLE").decode()
+    client.feed(
+        f'<setBLOBVector device="CCD Simulator" name="CCD2" state="Ok">'
+        f'<oneBLOB name="CCD2" size="6" format=".fits">{data}</oneBLOB></setBLOBVector>'.encode()
+    )
+    assert client.last_blob("CCD Simulator") is None
+
+
+def test_busy_accepted_as_final_when_asked():
+    client = _connected_client()
+    dev, prop = "Telescope Simulator", "EQUATORIAL_EOD_COORD"
+    since = client.mark(dev, prop)
+    client.feed(_eq("Busy", 6.0))
+    assert client.wait_update(dev, prop, since, timeout=0.3) == "Timeout"
+    assert client.wait_update(dev, prop, since, timeout=0.3, busy_ok=True) == "Busy"

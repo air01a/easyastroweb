@@ -69,8 +69,8 @@ def test_sync_is_accepted_by_driver(scope):
 
 def test_tracking_rate_and_state(scope, indi_server):
     assert scope.telescope_set_tracking(2) is True  # 2 = solaire (DriveRates ASCOM)
+    assert scope.telescope_set_tracking(2) is True  # déjà actif : pas d'attente d'une réponse qui ne vient pas
     dev = indi_server["telescope"]
-    time.sleep(0.5)
     assert scope.client.get_value(dev, "TELESCOPE_TRACK_MODE", "TRACK_SOLAR") is True
     assert scope.client.get_value(dev, "TELESCOPE_TRACK_STATE", "TRACK_ON") is True
     assert scope.telescope_set_tracking(0) is True
@@ -122,7 +122,6 @@ def test_binning_halves_image(scope):
 def test_gain_temperature_cooler(scope, indi_server):
     dev = indi_server["camera"]
     scope.set_gain(120)
-    time.sleep(0.5)
     assert scope.client.get_value(dev, "CCD_GAIN", "GAIN") == 120
     assert scope.set_ccd_temperature(-10) is True
     assert scope.set_cooler(True) is True
@@ -177,3 +176,29 @@ def test_status_strings_are_empty_when_not_connected():
     t = IndiTelescope("127.0.0.1", 1, {"telescope": "x"})
     assert t.get_telescope_location() == ""
     assert t.get_utc_date() == ""
+
+
+def test_temperature_unavailable_raises_like_alpaca():
+    # Le scheduler boucle tant que la consigne n'est pas atteinte : une valeur
+    # inventée (0) le bloquait indéfiniment ; Alpaca lève une exception.
+    from services.drivers.indi_client import IndiError
+
+    t = IndiTelescope("127.0.0.1", 1, {"camera": "y"})
+    with pytest.raises(IndiError):
+        t.get_ccd_temperature()
+
+
+def test_capture_recovers_after_connection_loss(scope):
+    scope.client._sock.close()  # coupure réseau brutale
+    time.sleep(0.5)
+    assert not scope.client.is_connected()
+    image = scope.camera_capture(0.2)
+    assert image is not None and image.data.ndim == 2
+
+
+def test_device_reconnected_when_driver_was_disconnected(scope, indi_server):
+    dev = indi_server["focuser"]
+    scope.client.disconnect_device(dev)
+    assert scope.client.wait_update(dev, "CONNECTION", -1, timeout=5, until=lambda p: not p.values.get("CONNECT")) != "Timeout"
+    scope.move_focuser(43000)
+    assert scope.focuser_get_current_position() == 43000

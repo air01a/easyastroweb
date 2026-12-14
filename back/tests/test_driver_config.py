@@ -98,12 +98,34 @@ def test_proxy_delegates_and_switches(monkeypatch):
     assert first.closed and second.connected
 
 
-def test_switch_refused_during_observation(monkeypatch):
+class FakeThread:
+    def __init__(self, alive):
+        self.alive = alive
+
+    def is_alive(self):
+        return self.alive
+
+
+@pytest.mark.parametrize("attr", ["scheduler", "dark_processor"])
+def test_switch_refused_while_automate_runs(monkeypatch, attr):
     proxy = ti.TelescopeProxy(FakeInterface("first"))
-    monkeypatch.setattr(telescope_state, "plan_active", True)
+    monkeypatch.setattr(telescope_state, attr, FakeThread(True))
     with pytest.raises(ti.DriverBusyError):
         proxy.switch(driver_config.default_driver_config())
     assert proxy.camera_name == "first"
+
+
+def test_switch_allowed_after_automate_finished_even_if_flag_stuck(monkeypatch):
+    # FocuserAutomate laisse plan_active à True après un autofocus terminé normalement.
+    second = FakeInterface("second")
+    proxy = ti.TelescopeProxy(FakeInterface("first"))
+    monkeypatch.setattr(ti, "build_interface", lambda cfg: second)
+    monkeypatch.setitem(CONFIG["global"], "mode_debug", True)
+    monkeypatch.setattr(telescope_state, "plan_active", True)
+    monkeypatch.setattr(telescope_state, "scheduler", FakeThread(False))
+    monkeypatch.setattr(telescope_state, "dark_processor", None)
+    proxy.switch(driver_config.default_driver_config())
+    assert proxy.camera_name == "second"
 
 
 def test_build_interface_indi_uses_config():

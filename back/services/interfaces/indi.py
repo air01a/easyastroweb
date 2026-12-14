@@ -17,7 +17,7 @@ from astropy.io import fits
 from models.state import telescope_state
 from models.telescope_interface import TelescopeInterface
 from services.configurator import CONFIG
-from services.drivers.indi_client import IndiClient
+from services.drivers.indi_client import IndiClient, IndiError
 from utils.logger import logger
 
 SLEW_TIMEOUT = 300.0
@@ -50,6 +50,7 @@ class IndiTelescope(TelescopeInterface):
         self.camera = devices.get("camera") or ""
         self.focuser = devices.get("focuser") or ""
         self.filterwheel = devices.get("filterwheel") or ""
+        self._blob_socket = None  # connexion sur laquelle enableBLOB a été envoyé
 
     # ----------------------------------------------------------- utilitaires
 
@@ -59,17 +60,57 @@ class IndiTelescope(TelescopeInterface):
         )
 
     def _connect_device(self, device: str) -> bool:
+        """Connexion au serveur (rétablie si elle a été perdue) puis à l'appareil."""
         if not device:
             return False
         if not self.client.connect():
             return False
-        return self.client.connect_device(device)
+        if not self.client.connect_device(device):
+            return False
+        if device == self.camera and self._blob_socket is not self.client._sock:
+            # enableBLOB vaut pour une connexion : à renvoyer après chaque reconnexion.
+            self.client.enable_blob(self.camera)
+            if self.client.wait_property(self.camera, "UPLOAD_MODE", timeout=2) is not None:
+                self.client.set_switch(self.camera, "UPLOAD_MODE", ["UPLOAD_CLIENT"])
+            self._blob_socket = self.client._sock
+        return True
 
     def _require(self, device: str, what: str) -> bool:
-        if not self._ready(device):
-            logger.error(f"[INDI] - {what} non connecté")
-            return False
-        return True
+        """Vérifie l'appareil et le reconnecte si le serveur ou le pilote a été redémarré."""
+        if self._ready(device) and (device != self.camera or self._blob_socket is self.client._sock):
+            return True
+        if device and self._connect_device(device):
+            logger.info(f"[INDI] - {what} reconnecté")
+            return True
+        logger.error(f"[INDI] - {what} non connecté")
+        return False
+
+    def _command(
+        self, device: str, name: str, kind: str, values, timeout: float, until=None, busy_ok: bool = False
+    ) -> str:
+        """Envoie une nouvelle valeur et attend la réponse du pilote à cette commande.
+
+        Renvoie l'état final (Ok, Idle, Alert), « Timeout », « Disconnected » ou « Error ».
+        """
+        try:
+            if kind == "switch":
+                current = self.client.get_property(device, name)
+                if current is not None and current.state != "Alert" and all(current.values.get(k) for k in values):
+                    # Déjà dans l'état demandé : certains pilotes ne répondent pas à une commande sans effet.
+                    return current.state
+            since = self.client.mark(device, name)
+            if kind == "number":
+                self.client.set_number(device, name, values)
+            elif kind == "text":
+                self.client.set_text(device, name, values)
+            else:
+                self.client.set_switch(device, name, values)
+                if until is None:
+                    until = lambda p: all(p.values.get(k) for k in values)  # noqa: E731
+            return self.client.wait_update(device, name, since, timeout, until=until, busy_ok=busy_ok)
+        except Exception as e:
+            logger.error(f"[INDI] - {device} {name} : {e}")
+            return "Error"
 
     def close(self) -> None:
         self.client.disconnect()
@@ -93,11 +134,9 @@ class IndiTelescope(TelescopeInterface):
             )
 
     def camera_connect(self) -> bool:
+        self._blob_socket = None
         if not self._connect_device(self.camera):
             return False
-        self.client.enable_blob(self.camera)
-        if self.client.wait_property(self.camera, "UPLOAD_MODE", timeout=2) is not None:
-            self.client.set_switch(self.camera, "UPLOAD_MODE", ["UPLOAD_CLIENT"])
         self.camera_name = self.camera
         return True
 
@@ -130,14 +169,25 @@ class IndiTelescope(TelescopeInterface):
         if not self._require(self.telescope, "Monture"):
             return False
         try:
-            self.client.set_switch(self.telescope, "ON_COORD_SET", [mode])
-            self.client.wait_state(self.telescope, "ON_COORD_SET", COMMAND_TIMEOUT)
-            self.client.set_number(self.telescope, "EQUATORIAL_EOD_COORD", {"RA": ra, "DEC": dec})
-            if mode != "SYNC":
-                # Une mise à jour périodique (état Ok, anciennes coordonnées) peut arriver avant
-                # que le pilote ne prenne la commande : on attend d'abord le passage en Busy.
-                self.client.wait_state(self.telescope, "EQUATORIAL_EOD_COORD", 5.0, accept=("Busy",))
-            state = self.client.wait_state(self.telescope, "EQUATORIAL_EOD_COORD", timeout)
+            dev, prop = self.telescope, "EQUATORIAL_EOD_COORD"
+            self._command(dev, "ON_COORD_SET", "switch", [mode], COMMAND_TIMEOUT)
+            if mode == "SYNC":
+                state = self._command(dev, prop, "number", {"RA": ra, "DEC": dec}, timeout)
+            else:
+                # La monture envoie des mises à jour périodiques (état Ok, anciennes
+                # coordonnées) : le pointage n'est fini qu'après un passage du pilote en
+                # Busy suivi d'un état stable, ou une fois la cible atteinte.
+                def near(p) -> bool:
+                    d_ra = abs(p.values.get("RA", -99) - ra) % 24.0
+                    return min(d_ra, 24.0 - d_ra) < 0.01 and abs(p.values.get("DEC", -999) - dec) < 0.1
+
+                since = self.client.mark(dev, prop)
+                busy_before = self.client.busy_count(dev, prop)
+                self.client.set_number(dev, prop, {"RA": ra, "DEC": dec})
+                started = lambda: self.client.busy_count(dev, prop) > busy_before  # noqa: E731
+                state = self.client.wait_update(
+                    dev, prop, since, timeout, until=lambda p: started() or near(p)
+                )
             if state not in ("Ok", "Idle"):
                 logger.error(f"[TELESCOPE] - {mode} vers {ra}/{dec} : état {state}")
                 return False
@@ -158,18 +208,21 @@ class IndiTelescope(TelescopeInterface):
             return False
         if self.client.get_property(self.telescope, "TELESCOPE_PARK") is None:
             return True
-        self.client.set_switch(self.telescope, "TELESCOPE_PARK", ["UNPARK"])
-        return self.client.wait_state(self.telescope, "TELESCOPE_PARK", SLEW_TIMEOUT) != "Alert"
+        if self.client.get_value(self.telescope, "TELESCOPE_PARK", "UNPARK"):
+            return True
+        return self._command(self.telescope, "TELESCOPE_PARK", "switch", ["UNPARK"], SLEW_TIMEOUT) in ("Ok", "Idle")
 
     def telescope_set_tracking(self, rate: int) -> bool:
         if not self._require(self.telescope, "Monture"):
             return False
         try:
             if self.client.get_property(self.telescope, "TELESCOPE_TRACK_MODE") is not None:
-                self.client.set_switch(self.telescope, "TELESCOPE_TRACK_MODE", [TRACK_MODES.get(rate, "TRACK_SIDEREAL")])
-                self.client.wait_state(self.telescope, "TELESCOPE_TRACK_MODE", COMMAND_TIMEOUT)
-            self.client.set_switch(self.telescope, "TELESCOPE_TRACK_STATE", ["TRACK_ON"], ["TRACK_OFF"])
-            return self.client.wait_state(self.telescope, "TELESCOPE_TRACK_STATE", COMMAND_TIMEOUT) != "Alert"
+                mode = TRACK_MODES.get(rate, "TRACK_SIDEREAL")
+                self._command(self.telescope, "TELESCOPE_TRACK_MODE", "switch", [mode], COMMAND_TIMEOUT)
+            state = self._command(
+                self.telescope, "TELESCOPE_TRACK_STATE", "switch", ["TRACK_ON"], COMMAND_TIMEOUT, busy_ok=True
+            )
+            return state in ("Ok", "Idle", "Busy")
         except Exception as e:
             logger.error(f"[TELESCOPE] - Error setting tracking: {e}")
             return False
@@ -182,12 +235,8 @@ class IndiTelescope(TelescopeInterface):
             if not self._require(self.telescope, "Monture"):
                 return False
             # INDI attend une longitude Est dans [0, 360[.
-            self.client.set_number(
-                self.telescope,
-                "GEOGRAPHIC_COORD",
-                {"LAT": latitude, "LONG": longitude % 360.0, "ELEV": elevation},
-            )
-            ok = self.client.wait_state(self.telescope, "GEOGRAPHIC_COORD", COMMAND_TIMEOUT) != "Alert"
+            values = {"LAT": latitude, "LONG": longitude % 360.0, "ELEV": elevation}
+            ok = self._command(self.telescope, "GEOGRAPHIC_COORD", "number", values, COMMAND_TIMEOUT) in ("Ok", "Idle")
             logger.info(f"[TELESCOPE] - Location synchronized to lat: {latitude}, lon: {longitude}, elev: {elevation}")
             return ok
         except Exception as e:
@@ -226,8 +275,9 @@ class IndiTelescope(TelescopeInterface):
             return None
         try:
             if self.client.get_property(self.camera, "CCD_FRAME_TYPE") is not None:
-                self.client.set_switch(self.camera, "CCD_FRAME_TYPE", ["FRAME_LIGHT" if light else "FRAME_DARK"])
-                self.client.wait_state(self.camera, "CCD_FRAME_TYPE", COMMAND_TIMEOUT)
+                frame = "FRAME_LIGHT" if light else "FRAME_DARK"
+                if not self.client.get_value(self.camera, "CCD_FRAME_TYPE", frame):
+                    self._command(self.camera, "CCD_FRAME_TYPE", "switch", [frame], COMMAND_TIMEOUT)
             since = time.monotonic()
             self.client.set_number(self.camera, "CCD_EXPOSURE", {"CCD_EXPOSURE_VALUE": float(expo)})
             blob = self.client.wait_blob(self.camera, since, timeout=float(expo) + DOWNLOAD_MARGIN)
@@ -262,18 +312,28 @@ class IndiTelescope(TelescopeInterface):
         if not self._require(self.camera, "Caméra"):
             return False
         if self.client.get_property(self.camera, "CCD_GAIN") is not None:
-            self.client.set_number(self.camera, "CCD_GAIN", {"GAIN": gain})
-            return True
-        controls = self.client.get_property(self.camera, "CCD_CONTROLS")
-        if controls is not None and "Gain" in controls.values:
-            self.client.set_number(self.camera, "CCD_CONTROLS", {"Gain": gain})
-            return True
+            name, element = "CCD_GAIN", "GAIN"
+        else:
+            controls = self.client.get_property(self.camera, "CCD_CONTROLS")
+            name, element = ("CCD_CONTROLS", "Gain") if controls is not None and "Gain" in controls.values else (None, None)
+        if name is not None:
+            state = self._command(
+                self.camera, name, "number", {element: gain}, COMMAND_TIMEOUT,
+                until=lambda p: p.values.get(element) == gain,
+            )
+            return state in ("Ok", "Idle")
         logger.warning("[CAMERA] - Gain non réglable sur cette caméra")
         return False
 
     def get_ccd_temperature(self) -> int:
-        value = self.client.get_value(self.camera, "CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE")
-        return round(value) if value is not None else 0
+        """Lève IndiError si la température est inconnue, comme Alpaca : le scheduler
+        sort alors de sa boucle de refroidissement au lieu d'attendre indéfiniment."""
+        value = None
+        if self._ready(self.camera):
+            value = self.client.get_value(self.camera, "CCD_TEMPERATURE", "CCD_TEMPERATURE_VALUE")
+        if value is None:
+            raise IndiError("température du capteur indisponible")
+        return round(value)
 
     def set_ccd_temperature(self, temperature: int) -> bool:
         if not self._require(self.camera, "Caméra"):
@@ -307,8 +367,10 @@ class IndiTelescope(TelescopeInterface):
             current = self.client.get_property(self.camera, "CCD_BINNING")
             values = dict(current.values) if current else {"HOR_BIN": 1, "VER_BIN": 1}
             values[element] = int(value)
-            self.client.set_number(self.camera, "CCD_BINNING", values)
-            self.client.wait_state(self.camera, "CCD_BINNING", COMMAND_TIMEOUT)
+            self._command(
+                self.camera, "CCD_BINNING", "number", values, COMMAND_TIMEOUT,
+                until=lambda p: all(p.values.get(k) == v for k, v in values.items()),
+            )
         except Exception as e:
             logger.error(f"[CAMERA] - Binning error {e}")
 
@@ -328,10 +390,13 @@ class IndiTelescope(TelescopeInterface):
     def move_focuser(self, position: int):
         if not self._require(self.focuser, "Focuser"):
             return
-        self.client.set_number(self.focuser, "ABS_FOCUS_POSITION", {"FOCUS_ABSOLUTE_POSITION": int(position)})
-        state = self.client.wait_state(self.focuser, "ABS_FOCUS_POSITION", FOCUS_TIMEOUT)
-        if state == "Alert":
-            logger.error(f"[FOCUSER] - Déplacement vers {position} refusé")
+        target = int(position)
+        state = self._command(
+            self.focuser, "ABS_FOCUS_POSITION", "number", {"FOCUS_ABSOLUTE_POSITION": target}, FOCUS_TIMEOUT,
+            until=lambda p: p.values.get("FOCUS_ABSOLUTE_POSITION") == target,
+        )
+        if state not in ("Ok", "Idle"):
+            logger.error(f"[FOCUSER] - Déplacement vers {position} : {state}")
 
     def focuser_get_current_position(self):
         value = self.client.get_value(self.focuser, "ABS_FOCUS_POSITION", "FOCUS_ABSOLUTE_POSITION")
@@ -358,5 +423,9 @@ class IndiTelescope(TelescopeInterface):
             return False
         logger.info(f"[FILTERWHEEL] - Moving to position {index}")
         # La config est indexée à partir de 0, FILTER_SLOT à partir de 1.
-        self.client.set_number(self.filterwheel, "FILTER_SLOT", {"FILTER_SLOT_VALUE": index + 1})
-        return self.client.wait_state(self.filterwheel, "FILTER_SLOT", FILTER_TIMEOUT) != "Alert"
+        slot = index + 1
+        state = self._command(
+            self.filterwheel, "FILTER_SLOT", "number", {"FILTER_SLOT_VALUE": slot}, FILTER_TIMEOUT,
+            until=lambda p: p.values.get("FILTER_SLOT_VALUE") == slot,
+        )
+        return state in ("Ok", "Idle")

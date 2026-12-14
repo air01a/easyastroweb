@@ -39,6 +39,19 @@ def build_interface(cfg: DriverConfig):
     return AlpacaTelescope()
 
 
+def automate_running() -> bool:
+    """Vrai si un automate (observation, autofocus, darks) utilise le matériel.
+
+    On regarde les threads eux-mêmes et non plan_active : FocuserAutomate laisse ce
+    drapeau à True après un autofocus terminé normalement.
+    """
+    for worker in (telescope_state.scheduler, telescope_state.dark_processor):
+        is_alive = getattr(worker, "is_alive", None)
+        if callable(is_alive) and is_alive():
+            return True
+    return False
+
+
 class TelescopeProxy:
     def __init__(self, impl):
         object.__setattr__(self, "_impl", impl)
@@ -57,8 +70,8 @@ class TelescopeProxy:
     def switch(self, cfg: DriverConfig) -> None:
         """Remplace l'implémentation et la connecte. Refusé pendant une observation."""
         with object.__getattribute__(self, "_lock"):
-            if telescope_state.plan_active:
-                raise DriverBusyError("une observation est en cours")
+            if automate_running():
+                raise DriverBusyError("une observation, un autofocus ou une série de darks est en cours")
             old = object.__getattribute__(self, "_impl")
             close = getattr(old, "close", None)
             if callable(close):
