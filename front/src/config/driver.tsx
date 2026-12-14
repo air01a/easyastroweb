@@ -59,7 +59,8 @@ export default function DriverConfigPage() {
     setTestResult(null);
   };
   const updateServer = (section: "alpaca" | "indi", field: "host" | "port", value: string) => {
-    const parsed = field === "port" ? parseInt(value, 10) || 0 : value;
+    // Champ vide = NaN (envoyé comme null) : l'affichage reste vide et le back refuse avec un message clair.
+    const parsed = field === "port" ? (value.trim() === "" ? NaN : Number(value)) : value;
     update({ [section]: { ...config[section], [field]: parsed } } as Partial<DriverConfig>);
   };
   const updateDevice = (key: DeviceKey, value: string) =>
@@ -128,7 +129,7 @@ export default function DriverConfigPage() {
           min={1}
           max={65535}
           className="w-28"
-          value={config[section].port}
+          value={Number.isNaN(config[section].port) ? "" : config[section].port}
           onChange={(e) => updateServer(section, "port", e.target.value)}
         />
       </label>

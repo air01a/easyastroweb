@@ -207,3 +207,60 @@ def test_busy_accepted_as_final_when_asked():
     client.feed(_eq("Busy", 6.0))
     assert client.wait_update(dev, prop, since, timeout=0.3) == "Timeout"
     assert client.wait_update(dev, prop, since, timeout=0.3, busy_ok=True) == "Busy"
+
+
+# ------------------------------------------------------------ problèmes mineurs
+
+def _blob_xml(device="CCD Simulator", name="CCD1", payload=b"SIMPLE"):
+    data = base64.b64encode(payload).decode()
+    return (
+        f'<setBLOBVector device="{device}" name="{name}" state="Ok">'
+        f'<oneBLOB name="{name}" size="{len(payload)}" format=".fits">{data}</oneBLOB></setBLOBVector>'
+    ).encode()
+
+
+def test_messages_are_kept_per_device():
+    client = IndiClient()
+    client.feed(b'<message device="CCD Simulator" message="camera says"/>')
+    client.feed(b'<message device="Focuser Simulator" message="focuser says"/>')
+    assert client.device_messages("CCD Simulator") == ["camera says"]
+    assert client.device_messages("Absent") == []
+
+
+def test_blob_is_decoded_without_holding_the_lock(monkeypatch):
+    # Pendant le décodage d'une grosse image, la lecture de l'état (statut) ne doit pas attendre.
+    from services.drivers import indi_client as mod
+
+    client = IndiClient()
+    client.feed(DEF_NUMBER)
+    real = mod.base64.b64decode
+    reads = []
+
+    def decode(data, *args, **kwargs):
+        t = threading.Thread(target=lambda: reads.append(client.get_property("Telescope Simulator", "EQUATORIAL_EOD_COORD")))
+        t.start()
+        t.join(1.0)
+        reads.append("joined" if not t.is_alive() else "blocked")
+        return real(data, *args, **kwargs)
+
+    monkeypatch.setattr(mod.base64, "b64decode", decode)
+    client.feed(_blob_xml())
+    assert reads[-1] == "joined"
+
+
+def test_wait_blob_hands_over_the_image_once():
+    client = IndiClient()
+    client._sock = _FakeSocket()
+    since = _time.monotonic()
+    client.feed(_blob_xml())
+    assert client.wait_blob("CCD Simulator", since, timeout=0.5).data == b"SIMPLE"
+    # L'image est remise une seule fois : elle n'est plus gardée en mémoire.
+    assert client.last_blob("CCD Simulator") is None
+
+
+def test_wait_blob_stops_when_abort_condition_is_met():
+    client = IndiClient()
+    client._sock = _FakeSocket()
+    start = _time.monotonic()
+    assert client.wait_blob("CCD Simulator", start, timeout=10, abort=lambda: True) is None
+    assert _time.monotonic() - start < 1

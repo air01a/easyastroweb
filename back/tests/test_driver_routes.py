@@ -102,3 +102,27 @@ def test_test_indi_reports_per_device(api, indi_server):
     body = api.post("/driver/test", json=cfg).json()
     assert body["telescope"]["connected"] and body["camera"]["connected"] and body["focuser"]["connected"]
     assert body["filterwheel"]["connected"] is False
+
+
+def test_indi_test_reports_the_message_of_the_failing_device(monkeypatch):
+    class FakeClient:
+        def __init__(self, host, port):
+            pass
+
+        def connect(self, timeout):
+            return True
+
+        def connect_device(self, name, timeout):
+            return name != "Bad Camera"
+
+        def device_messages(self, device):
+            return {"Bad Camera": ["port série introuvable"], "Mount": ["autre chose"]}.get(device, [])
+
+        def disconnect(self):
+            pass
+
+    monkeypatch.setattr(driver_routes, "IndiClient", FakeClient)
+    cfg = {"host": "h", "port": 1, "telescope": "Mount", "camera": "Bad Camera", "focuser": "", "filterwheel": ""}
+    result = driver_routes._test_indi({"indi": cfg})
+    assert result["camera"]["error"] == "port série introuvable"
+    assert result["telescope"]["error"] == ""

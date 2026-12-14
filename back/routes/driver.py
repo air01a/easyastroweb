@@ -132,7 +132,8 @@ def _test_indi(cfg: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
                 result[key] = {"name": "", "connected": False, "error": "Aucun appareil choisi"}
                 continue
             ok = client.connect_device(name, timeout=DISCOVERY_TIMEOUT)
-            error = "" if ok else (client.messages[-1] if client.messages else "Appareil introuvable ou refusé")
+            messages = [] if ok else client.device_messages(name)
+            error = "" if ok else (messages[-1] if messages else "Appareil introuvable ou refusé")
             result[key] = {"name": name, "connected": ok, "error": error}
     finally:
         client.disconnect()

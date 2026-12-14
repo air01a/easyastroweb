@@ -202,3 +202,73 @@ def test_device_reconnected_when_driver_was_disconnected(scope, indi_server):
     assert scope.client.wait_update(dev, "CONNECTION", -1, timeout=5, until=lambda p: not p.values.get("CONNECT")) != "Timeout"
     scope.move_focuser(43000)
     assert scope.focuser_get_current_position() == 43000
+
+
+# ------------------------------------------------------------ problèmes mineurs
+
+def test_refused_exposure_does_not_wait_the_full_timeout(scope):
+    start = time.monotonic()
+    assert scope.camera_capture(-5) is None  # durée hors bornes : le pilote répond Alert
+    assert time.monotonic() - start < 10
+
+
+def test_late_image_from_previous_exposure_is_not_returned(scope, indi_server, monkeypatch):
+    from services.drivers.indi_client import IndiBlob
+
+    # Une image d'une pose précédente arrive juste après la nouvelle commande.
+    real_send = scope.client.send
+
+    def send(xml):
+        real_send(xml)
+        if "CCD_EXPOSURE" in xml:
+            with scope.client._cond:
+                scope.client._blobs[indi_server["camera"]] = IndiBlob(
+                    indi_server["camera"], "CCD1", ".fits", b"late", time.monotonic()
+                )
+                scope.client._cond.notify_all()
+
+    monkeypatch.setattr(scope.client, "send", send)
+    image = scope.camera_capture(1.0)
+    assert image is not None and image.data.ndim == 2
+
+
+def test_symmetric_binning_never_goes_through_an_asymmetric_step(scope, monkeypatch):
+    scope.set_bin_x(1)
+    scope.set_bin_y(1)
+    sent = []
+    real_send = scope.client.send
+    monkeypatch.setattr(scope.client, "send", lambda xml: (sent.append(xml), real_send(xml)))
+    scope.set_bin_x(2)
+    scope.set_bin_y(2)
+    binnings = [x for x in sent if "CCD_BINNING" in x]
+    assert binnings and all('"HOR_BIN">2' in x and '"VER_BIN">2' in x for x in binnings)
+    assert scope.client.get_value(scope.camera, "CCD_BINNING", "VER_BIN") == 2
+    scope.set_bin_x(1)
+    scope.set_bin_y(1)
+
+
+def test_asymmetric_binning_still_possible(scope):
+    scope.set_bin_x(2)
+    scope.set_bin_y(1)
+    assert scope.client.get_value(scope.camera, "CCD_BINNING", "HOR_BIN") == 2
+    assert scope.client.get_value(scope.camera, "CCD_BINNING", "VER_BIN") == 1
+    scope.set_bin_x(1)
+
+
+@pytest.mark.parametrize("call", [
+    lambda s: s.set_cooler(not s.client.get_value(s.camera, "CCD_COOLER", "COOLER_ON")),  # vrai changement
+    lambda s: s.set_ccd_temperature(-10),
+    lambda s: s.set_camera_gain(10),
+    lambda s: s.change_filter(1),
+    lambda s: s.focuser_halt(),
+    lambda s: s.move_focuser(1000),
+    lambda s: s.camera_connect(),
+])
+def test_network_error_is_reported_not_raised(scope, monkeypatch, call):
+    from services.drivers.indi_client import IndiError
+
+    def broken(xml):
+        raise IndiError("connexion coupée")
+
+    monkeypatch.setattr(scope.client, "send", broken)
+    assert call(scope) in (False, None)

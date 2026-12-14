@@ -87,6 +87,7 @@ class IndiClient:
         self._props: Dict[str, Dict[str, IndiProperty]] = {}
         self._blobs: Dict[str, IndiBlob] = {}
         self.messages: List[str] = []  # derniers messages des pilotes
+        self._device_messages: Dict[str, List[str]] = {}
         self._seq = 0
         self._cond = threading.Condition()
         self._sock: Optional[socket.socket] = None
@@ -136,6 +137,10 @@ class IndiClient:
             text = f"{device or 'serveur'}: {elem.get('message')}"
             self.messages.append(text)
             del self.messages[:-50]
+            if device:
+                per_device = self._device_messages.setdefault(device, [])
+                per_device.append(elem.get("message"))
+                del per_device[:-20]
             logger.info(f"[INDI] - {text}")
         if not device:
             return
@@ -162,6 +167,8 @@ class IndiClient:
         elif tag.startswith("set") and tag.endswith("Vector"):
             kind = _KINDS.get(tag[3:-6])
             name = elem.get("name", "")
+            # Décodage des images hors verrou : il peut durer, et la lecture d'état ne doit pas attendre.
+            blobs = [self._decode_blob(device, child) for child in elem] if kind == "blob" else []
             with self._cond:
                 prop = self._props.get(device, {}).get(name)
                 if prop is None and kind == "blob":
@@ -173,25 +180,29 @@ class IndiClient:
                     prop.state = elem.get("state")
                     if prop.state == "Busy":
                         prop.busy_seen += 1
-                for child in elem:
-                    if kind == "blob":
-                        self._store_blob(device, child)
-                    else:
+                for blob in blobs:
+                    if blob is not None:
+                        self._blobs[device] = blob
+                if kind != "blob":
+                    for child in elem:
                         prop.values[child.get("name")] = _parse_value(prop.kind, child.text)
                 self._seq += 1
                 prop.gen = self._seq
                 self._cond.notify_all()
 
-    def _store_blob(self, device: str, child) -> None:
+    @staticmethod
+    def _decode_blob(device: str, child) -> Optional[IndiBlob]:
         if child.get("name") == "CCD2":  # puce de guidage : pas une image de la caméra principale
-            return
+            return None
         fmt = child.get("format", "")
-        raw = base64.b64decode("".join((child.text or "").split()))
+        raw = base64.b64decode(child.text or "")  # ignore déjà les retours à la ligne
+        child.text = None  # libère le texte base64 sans attendre la fin du message
         if fmt.endswith(".z"):
             raw = zlib.decompress(raw)
             fmt = fmt[:-2]
-        if raw:
-            self._blobs[device] = IndiBlob(device, child.get("name", ""), fmt, raw, time.monotonic())
+        if not raw:
+            return None
+        return IndiBlob(device, child.get("name", ""), fmt, raw, time.monotonic())
 
     # ------------------------------------------------------------ état lu
 
@@ -214,6 +225,11 @@ class IndiClient:
             return int(self.get_value(device, "DRIVER_INFO", "DRIVER_INTERFACE", 0) or 0)
         except ValueError:
             return 0
+
+    def device_messages(self, device: str) -> List[str]:
+        """Derniers messages envoyés par ce pilote (explications de ses refus)."""
+        with self._cond:
+            return list(self._device_messages.get(device, []))
 
     def last_blob(self, device: str) -> Optional[IndiBlob]:
         with self._cond:
@@ -366,15 +382,19 @@ class IndiClient:
     def enable_blob(self, device: str, mode: str = "Also") -> None:
         self.send(f"<enableBLOB device={quoteattr(device)}>{mode}</enableBLOB>")
 
-    def wait_blob(self, device: str, since: float, timeout: float) -> Optional[IndiBlob]:
+    def wait_blob(self, device: str, since: float, timeout: float, abort=None) -> Optional[IndiBlob]:
+        """Remet (une seule fois) la première image reçue après `since`.
+
+        Une image plus ancienne est jetée. `abort()` interrompt l'attente (pose refusée).
+        """
         deadline = time.monotonic() + timeout
         with self._cond:
             while True:
-                blob = self._blobs.get(device)
+                blob = self._blobs.pop(device, None)
                 if blob is not None and blob.received_at >= since:
                     return blob
                 remaining = deadline - time.monotonic()
-                if remaining <= 0 or self._sock is None:
+                if remaining <= 0 or self._sock is None or (abort is not None and abort()):
                     return None
                 self._cond.wait(min(remaining, 1.0))
 

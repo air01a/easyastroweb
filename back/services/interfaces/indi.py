@@ -63,6 +63,13 @@ class IndiTelescope(TelescopeInterface):
         """Connexion au serveur (rétablie si elle a été perdue) puis à l'appareil."""
         if not device:
             return False
+        try:
+            return self._connect_device_unsafe(device)
+        except Exception as e:  # coupure entre deux envois
+            logger.error(f"[INDI] - Connexion de {device} : {e}")
+            return False
+
+    def _connect_device_unsafe(self, device: str) -> bool:
         if not self.client.connect():
             return False
         if not self.client.connect_device(device):
@@ -278,11 +285,27 @@ class IndiTelescope(TelescopeInterface):
                 frame = "FRAME_LIGHT" if light else "FRAME_DARK"
                 if not self.client.get_value(self.camera, "CCD_FRAME_TYPE", frame):
                     self._command(self.camera, "CCD_FRAME_TYPE", "switch", [frame], COMMAND_TIMEOUT)
-            since = time.monotonic()
+            sent_at = time.monotonic()
+            mark = self.client.mark(self.camera, "CCD_EXPOSURE")
             self.client.set_number(self.camera, "CCD_EXPOSURE", {"CCD_EXPOSURE_VALUE": float(expo)})
-            blob = self.client.wait_blob(self.camera, since, timeout=float(expo) + DOWNLOAD_MARGIN)
+
+            def refused() -> bool:
+                prop = self.client._props.get(self.camera, {}).get("CCD_EXPOSURE")
+                return prop is not None and prop.gen > mark and prop.state == "Alert"
+
+            # L'image de cette pose ne peut pas arriver avant la fin de la pose : une image
+            # reçue plus tôt vient d'une pose précédente (arrivée en retard) et est jetée.
+            not_before = sent_at + 0.9 * max(float(expo), 0.0)
+            blob = self.client.wait_blob(
+                self.camera, not_before, timeout=float(expo) + DOWNLOAD_MARGIN, abort=refused
+            )
             if blob is None:
-                logger.error(f"[CAMERA] - Pas d'image reçue après {expo + DOWNLOAD_MARGIN:.0f}s")
+                if refused():
+                    detail = (self.client.device_messages(self.camera) or ["pose refusée"])[-1]
+                    logger.error(f"[CAMERA] - Pose de {expo}s refusée : {detail}")
+                else:
+                    logger.error(f"[CAMERA] - Pas d'image reçue après {expo + DOWNLOAD_MARGIN:.0f}s")
+                    self._abort_exposure()
                 return None
             if blob.format != ".fits":
                 logger.error(f"[CAMERA] - Format d'image non pris en charge : {blob.format}")
@@ -303,6 +326,14 @@ class IndiTelescope(TelescopeInterface):
         except Exception as e:
             logger.error(f"[CAMERA] - INDI Error {e}")
             return None
+
+    def _abort_exposure(self) -> None:
+        # Sans abandon, l'image de cette pose pourrait arriver pendant la suivante.
+        try:
+            if self.client.get_property(self.camera, "CCD_ABORT_EXPOSURE") is not None:
+                self.client.set_switch(self.camera, "CCD_ABORT_EXPOSURE", ["ABORT"])
+        except Exception as e:
+            logger.error(f"[CAMERA] - Abandon de la pose impossible : {e}")
 
     def set_gain(self, gain: int):
         logger.info(f"[CAMERA] - Setting gain to {gain}")
@@ -342,7 +373,11 @@ class IndiTelescope(TelescopeInterface):
             logger.error("[CAMERA] - Error setting temperature: caméra non refroidie")
             return False
         # La consigne est atteinte progressivement : on n'attend pas (le scheduler surveille).
-        self.client.set_number(self.camera, "CCD_TEMPERATURE", {"CCD_TEMPERATURE_VALUE": temperature})
+        try:
+            self.client.set_number(self.camera, "CCD_TEMPERATURE", {"CCD_TEMPERATURE_VALUE": temperature})
+        except Exception as e:
+            logger.error(f"[CAMERA] - Error setting temperature: {e}")
+            return False
         return True
 
     def set_cooler(self, cooler: bool) -> bool:
@@ -350,8 +385,10 @@ class IndiTelescope(TelescopeInterface):
             return False
         if self.client.get_property(self.camera, "CCD_COOLER") is None:
             return False
-        self.client.set_switch(self.camera, "CCD_COOLER", ["COOLER_ON" if cooler else "COOLER_OFF"])
-        return True
+        # Busy = refroidissement en cours : c'est l'état normal une fois le refroidisseur allumé.
+        target = ["COOLER_ON" if cooler else "COOLER_OFF"]
+        state = self._command(self.camera, "CCD_COOLER", "switch", target, COMMAND_TIMEOUT, busy_ok=True)
+        return state in ("Ok", "Idle", "Busy")
 
     def set_bin_x(self, binx):
         self._set_binning("HOR_BIN", binx)
@@ -366,7 +403,15 @@ class IndiTelescope(TelescopeInterface):
             # INDI refuse (Alert) un vecteur incomplet : on renvoie toujours les deux axes.
             current = self.client.get_property(self.camera, "CCD_BINNING")
             values = dict(current.values) if current else {"HOR_BIN": 1, "VER_BIN": 1}
-            values[element] = int(value)
+            if values.get(element) == int(value):
+                return
+            if element == "HOR_BIN" and values.get("HOR_BIN") == values.get("VER_BIN"):
+                # Les appelants règlent X puis Y. Depuis un binning symétrique, X règle les deux
+                # axes ensemble, sans étape asymétrique que certains pilotes refusent ; Y ne
+                # change alors plus rien (ou corrige Y si l'on veut vraiment un binning asymétrique).
+                values = {"HOR_BIN": int(value), "VER_BIN": int(value)}
+            else:
+                values[element] = int(value)
             self._command(
                 self.camera, "CCD_BINNING", "number", values, COMMAND_TIMEOUT,
                 until=lambda p: all(p.values.get(k) == v for k, v in values.items()),
@@ -408,7 +453,10 @@ class IndiTelescope(TelescopeInterface):
 
     def focuser_halt(self):
         if self._require(self.focuser, "Focuser") and self.client.get_property(self.focuser, "FOCUS_ABORT_MOTION"):
-            self.client.set_switch(self.focuser, "FOCUS_ABORT_MOTION", ["ABORT"])
+            try:
+                self.client.set_switch(self.focuser, "FOCUS_ABORT_MOTION", ["ABORT"])
+            except Exception as e:
+                logger.error(f"[FOCUSER] - Arrêt impossible : {e}")
 
     # ------------------------------------------------------------ roue à filtres
 

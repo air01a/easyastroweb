@@ -165,3 +165,10 @@ def test_switch_to_indi_connects_simulators(indi_server, monkeypatch):
         assert proxy.camera_name == indi_server["camera"]
     finally:
         proxy.close()
+
+
+def test_corrupt_file_falls_back_to_defaults(tmp_path, monkeypatch):
+    path = tmp_path / "driver.json"
+    path.write_text("{ pas du json")
+    monkeypatch.setattr(driver_config, "DRIVER_PATH", path)
+    assert driver_config.load_driver_config() == driver_config.default_driver_config()

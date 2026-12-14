@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from services.configurator import CONFIG
+from utils.logger import logger
 
 DRIVER_PATH = Path(__file__).parent.parent.resolve() / "config" / "driver.json"
 DRIVERS = ("simulator", "alpaca", "indi")
@@ -27,8 +28,15 @@ def load_driver_config() -> DriverConfig:
     """Lit config/driver.json ; les clés absentes prennent leur valeur par défaut."""
     cfg = default_driver_config()
     if DRIVER_PATH.exists():
-        with DRIVER_PATH.open("r", encoding="utf-8") as f:
-            saved = json.load(f)
+        try:
+            with DRIVER_PATH.open("r", encoding="utf-8") as f:
+                saved = json.load(f)
+            if not isinstance(saved, dict):
+                raise ValueError("objet JSON attendu")
+        except (OSError, ValueError) as e:
+            # Un fichier illisible ne doit pas empêcher le démarrage du back.
+            logger.error(f"[DRIVER] - {DRIVER_PATH} illisible, configuration par défaut : {e}")
+            return cfg
         if saved.get("driver") in DRIVERS:
             cfg["driver"] = saved["driver"]
         for section in ("alpaca", "indi"):
