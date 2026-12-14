@@ -57,6 +57,12 @@ class ASCOMAlpacaBaseClient:
         self.base_url = f"http://{host}:{port}/api/v1/{device_type.value}/{device_number}"
         self.client = httpx.Client(timeout=30.0)
 
+    def set_server(self, host: str, port: int) -> None:
+        """Change le serveur Alpaca (les clients sont des singletons partagés)."""
+        self.host = host
+        self.port = port
+        self.base_url = f"http://{host}:{port}/api/v1/{self.device_type.value}/{self.device_number}"
+
     def _make_request(
         self,
         method: str,
@@ -949,3 +955,8 @@ alpaca_camera_client = ASCOMAlpacaCameraClient("localhost", 11111, 0)
 alpaca_focuser_client = ASCOMAlpacaFocuserClient("localhost",11111)
 alpaca_fw_client = ASCOMAlpacaFilterWheelClient("localhost", 11111)
 
+
+def set_server(host: str, port: int) -> None:
+    """Fait pointer les quatre clients Alpaca vers un autre serveur."""
+    for client in (alpaca_telescope_client, alpaca_camera_client, alpaca_focuser_client, alpaca_fw_client):
+        client.set_server(host, port)
