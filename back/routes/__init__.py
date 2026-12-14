@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from . import configuration,  observation, telescopes, websocket, observatories, cameras, filter_wheels, status, dark, focuser
+from . import configuration,  observation, telescopes, websocket, observatories, cameras, filter_wheels, status, dark, focuser, driver
 # Router principal qui combine tous les sous-routers
 api_router = APIRouter()
 
@@ -15,3 +15,4 @@ api_router.include_router(filter_wheels.router)
 api_router.include_router(status.router)
 api_router.include_router(dark.router)
 api_router.include_router(focuser.router)
+api_router.include_router(driver.router)
