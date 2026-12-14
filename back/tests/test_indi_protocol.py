@@ -264,3 +264,34 @@ def test_wait_blob_stops_when_abort_condition_is_met():
     start = _time.monotonic()
     assert client.wait_blob("CCD Simulator", start, timeout=10, abort=lambda: True) is None
     assert _time.monotonic() - start < 1
+
+
+def test_gain_waits_for_property_defined_just_after_connection():
+    # Juste après la connexion, le pilote déclare ses propriétés en plusieurs messages :
+    # CCD_GAIN peut arriver après CONNECTION. Le gain ne doit pas être abandonné pour autant.
+    from services.interfaces.indi import IndiTelescope
+
+    cam = "CCD Simulator"
+    t = IndiTelescope("127.0.0.1", 1, {"camera": cam})
+    client = t.client
+
+    class ReplyingSocket(_FakeSocket):
+        def sendall(self, data):
+            super().sendall(data)
+            if b"CCD_GAIN" in data:
+                threading.Timer(0.05, client.feed, args=(
+                    f'<setNumberVector device="{cam}" name="CCD_GAIN" state="Ok"><oneNumber name="GAIN">120</oneNumber></setNumberVector>'.encode(),
+                )).start()
+
+    client._sock = ReplyingSocket()
+    t._blob_socket = client._sock
+    client.feed(
+        f'<defSwitchVector device="{cam}" name="CONNECTION" state="Ok" perm="rw" rule="OneOfMany">'
+        f'<defSwitch name="CONNECT">On</defSwitch><defSwitch name="DISCONNECT">Off</defSwitch></defSwitchVector>'.encode()
+    )
+    _feed_later(client, 0.3, (
+        f'<defNumberVector device="{cam}" name="CCD_GAIN" state="Idle" perm="rw">'
+        f'<defNumber name="GAIN" min="0" max="300">0</defNumber></defNumberVector>'
+    ).encode())
+    assert t.set_camera_gain(120) is True
+    assert client.get_value(cam, "CCD_GAIN", "GAIN") == 120
