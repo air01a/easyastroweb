@@ -63,7 +63,8 @@ class BasicAutomate(threading.Thread, ABC):
             solution = self.solver.resolve(image, ra, dec, CONFIG['global'].get("astap_default_search_radius",10))
             if solution['error']==0:
 
-                self.telescope_interface.sync_to_coordinates(ra, dec)
+                # La monture apprend où elle pointe réellement ; le pointage suivant corrige l'écart.
+                self.telescope_interface.sync_to_coordinates(solution['ra'], solution['dec'])
                 error = get_slew_error(ra, dec, solution['ra'], solution['dec'])
                 logger.info(f"[{self.name}] - Position error {error}")
 

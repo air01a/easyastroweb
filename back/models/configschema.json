@@ -41,7 +41,7 @@
   },
   {
     "fieldName": "astap_acceptable_error",
-    "description": "Max error between solver and target coordinates",
+    "description": "Max error between solver and target coordinates (degrees on the sky)",
     "fieldType": "INPUT",
     "varType": "FLOAT",
     "defaultValue": 0.1,

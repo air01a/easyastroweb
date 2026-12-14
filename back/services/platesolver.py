@@ -26,13 +26,15 @@ class PlateSolveAstap(object):
     def _get_solution(self, fits):
         wcs_path = path.splitext(fits)[0]+'.ini'
         if not path.isfile(wcs_path):
-            return (None, None)
-        
-        wcs_file = open(wcs_path, 'r')
+            return (None, None, None)
+
         ra = None
         dec = None
+        orientation = 0
 
-        for line in wcs_file.readlines():
+        with open(wcs_path, 'r') as wcs_file:
+            lines = wcs_file.readlines()
+        for line in lines:
             if line.find('CRVAL1') != -1:
                 ra = float((line.split('='))[1])*24.0/360.0
             if line.find('CRVAL2') != -1:

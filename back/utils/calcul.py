@@ -1,3 +1,4 @@
+from math import atan2, cos, degrees, hypot, radians, sin
 from services.platesolver import PlateSolveAstap
 from cv2 import GaussianBlur
 def calculate_fov(focale: int, pixel_x, pixel_y, pixel_size: float):
@@ -23,8 +24,17 @@ def get_solver(CONFIG):
 
 
 def get_slew_error( ra1, dec1, ra2, dec2):
-    error_rate = ((ra1 -ra2)**2 + (dec1 -dec2)**2)**(1/2)
-    return error_rate
+    """Écart angulaire en degrés entre deux positions (RA en heures, Dec en degrés).
+
+    Distance sur le ciel (formule de Vincenty) : tient compte de cos(dec) et du
+    passage 24 h → 0 h, contrairement à la différence brute heures/degrés.
+    """
+    ra1, ra2 = radians(ra1 * 15.0), radians(ra2 * 15.0)
+    dec1, dec2 = radians(dec1), radians(dec2)
+    d_ra = ra2 - ra1
+    num = hypot(cos(dec2) * sin(d_ra), cos(dec1) * sin(dec2) - sin(dec1) * cos(dec2) * cos(d_ra))
+    den = sin(dec1) * sin(dec2) + cos(dec1) * cos(dec2) * cos(d_ra)
+    return degrees(atan2(num, den))
 
 
 def apply_focus_blur(image, focus_position, best_position=1020, blur_scale=0.01):
