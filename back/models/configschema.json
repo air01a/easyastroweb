@@ -199,7 +199,27 @@
     "varType": "INT",
     "defaultValue": 800,
     "required":true
-  }, 
+  },
+  {
+    "fieldName": "live_stacker",
+    "description": "Live stacking engine: python (astroalign) or seiza (faster, pip install seiza)",
+    "fieldType": "SELECT",
+    "varType": "STR",
+    "defaultValue": "python",
+    "possibleValue": [
+      "python",
+      "seiza"
+    ],
+    "required":false
+  },
+  {
+    "fieldName": "seiza_stack_bin_factor",
+    "description": "Seiza: binning applied while stacking (1 = full resolution, 2 or 4 = faster, less memory)",
+    "fieldType": "INPUT",
+    "varType": "INT",
+    "defaultValue": 1,
+    "required":false
+  },
 
   {
     "fieldName": "initial_stretch",
