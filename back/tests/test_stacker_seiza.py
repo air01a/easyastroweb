@@ -219,3 +219,10 @@ def test_real_vespera_frames_register_on_stars(tmp_path):
     assert s.dispositions and s.dispositions[0].registration_drift_pixels > 300, (s.dispositions, s.rejected, [m for _, m, _ in received])
     image = received[-1][0]
     assert image.shape[1] <= 1000 and 0 <= image.min() and image.max() <= 1
+
+
+def test_stop_removes_working_store(tmp_path, fake):
+    # Mesuré : 921 Mo par observation en pleine résolution, inutiles une fois la pile ouverte.
+    s, _ = _stacker(tmp_path)
+    _run(s, ["/l/a.fits"])
+    assert not (tmp_path / "seiza").exists()

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import glob
 import queue
+import shutil
 import threading
 from pathlib import Path
 from typing import Any, Callable, List, Optional, Tuple
@@ -112,6 +113,9 @@ class SeizaImageStacker:
                 logger.info(f"[SEIZA] - Pile enregistrée : {output}")
             except Exception as e:
                 logger.error(f"[SEIZA] - Enregistrement de la pile impossible : {e}")
+        if self.path is not None:
+            # Pile de départ et contexte : jusqu'à ~1 Go en pleine résolution, inutiles ensuite.
+            shutil.rmtree(self.path / "seiza", ignore_errors=True)
         logger.info("[SEIZA] - Empilement arrêté")
 
     # ------------------------------------------------------------ travail
