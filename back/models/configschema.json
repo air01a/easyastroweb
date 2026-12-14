@@ -32,6 +32,26 @@
     "required":false
   },
     {
+    "fieldName": "plate_solver",
+    "description": "Plate solver: astap (external program) or seiza (built-in, pip install seiza)",
+    "fieldType": "SELECT",
+    "varType": "STR",
+    "defaultValue": "astap",
+    "possibleValue": [
+      "astap",
+      "seiza"
+    ],
+    "required":false
+  },
+  {
+    "fieldName": "seiza_catalog",
+    "description": "Seiza star catalog (file or folder). Empty: stars-lite-tycho2.bin is downloaded once (22 MB)",
+    "fieldType": "INPUT",
+    "varType": "STR",
+    "defaultValue": "",
+    "required":false
+  },
+    {
     "fieldName": "astap_catalog",
     "description": "Path to Astap Catalog",
     "fieldType": "INPUT",

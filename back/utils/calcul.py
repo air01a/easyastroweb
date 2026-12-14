@@ -1,5 +1,6 @@
 from math import atan2, cos, degrees, hypot, radians, sin
 from services.platesolver import PlateSolveAstap
+from services.platesolver_seiza import PlateSolveSeiza
 from cv2 import GaussianBlur
 def calculate_fov(focale: int, pixel_x, pixel_y, pixel_size: float):
 
@@ -18,8 +19,15 @@ def get_solver(CONFIG):
     pixel_y = CONFIG["camera"].get("vertical_pixels",1000)
     pixel_size = CONFIG["camera"].get("pixel_size",3.6)
     print(focale, pixel_x, pixel_y, pixel_size)
-    fov = calculate_fov(focale, pixel_x, pixel_y, pixel_size)[3]
+    resolution, _, _, fov = calculate_fov(focale, pixel_x, pixel_y, pixel_size)
     print("fov:",fov)
+    if CONFIG["global"].get("plate_solver", "astap") == "seiza":
+        return PlateSolveSeiza(
+            resolution,
+            catalog=CONFIG["global"].get("seiza_catalog", ""),
+            search_radius=CONFIG["global"].get("astap_default_search_radius", 10),
+            reference_width=pixel_x,
+        )
     return PlateSolveAstap(fov,CONFIG["global"].get("astap_catalog"), search_radius=CONFIG["global"].get("astap_default_search_radius",10))
 
 
