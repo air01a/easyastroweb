@@ -81,6 +81,7 @@ class IndiClient:
         self.port = port
         self._props: Dict[str, Dict[str, IndiProperty]] = {}
         self._blobs: Dict[str, IndiBlob] = {}
+        self.messages: List[str] = []  # derniers messages des pilotes
         self._cond = threading.Condition()
         self._sock: Optional[socket.socket] = None
         self._reader: Optional[threading.Thread] = None
@@ -124,6 +125,12 @@ class IndiClient:
                         del self._props[device]
                 self._cond.notify_all()
             return
+        if elem.get("message"):
+            # Les pilotes expliquent ici leurs refus (état Alert) : on les garde au journal.
+            text = f"{device or 'serveur'}: {elem.get('message')}"
+            self.messages.append(text)
+            del self.messages[:-50]
+            logger.info(f"[INDI] - {text}")
         if not device:
             return
         if tag.startswith("def") and tag.endswith("Vector"):
