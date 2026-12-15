@@ -264,6 +264,12 @@ def stop_observation():
 @router.post('/capture')
 def get_capture(exposition: int = Body(..., embed=True)):
     global autofocus
+    # Autofocus, plan ou darks en cours : ne pas toucher à la caméra (ni au binning).
+    if telescope_state.scheduler and telescope_state.scheduler.is_alive():
+        return get_last_image()
+    if telescope_state.dark_processor and telescope_state.dark_processor.is_running:
+        return get_last_image()
+
     if (telescope_state.bin_x!=CONFIG['camera'].get("binx_focuser",1)):
         telescope_state.bin_x = CONFIG['camera'].get("binx_focuser",1)
         telescope_state.bin_y=CONFIG['camera'].get("biny_focuser",1)
@@ -274,10 +280,6 @@ def get_capture(exposition: int = Body(..., embed=True)):
 
     timer = SectionTimer("get_capture")
 
-    if telescope_state.scheduler and telescope_state.scheduler.is_alive():
-        return get_last_image()
-    if telescope_state.dark_processor and telescope_state.dark_processor.is_running:
-        return get_last_image()
     timer.mark("check")
 
     if CONFIG['global'].get('debug', False):
