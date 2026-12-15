@@ -5,6 +5,9 @@ import type { CatalogItem } from '../../lib/astro/catalog/catalog.type';
 import { useObserverStore, useCatalogStore } from "../../store/store";
 import {getCoordinatesForDynamicObject} from "../../lib/astro/catalog/catalog";
 
+// Le catalogue est en heures (RA) et degrés (Dec) ; la carte et ses étoiles sont en radians.
+const toRadians = ({ ra, dec }: { ra: number; dec: number }) => ({ ra: (ra * Math.PI) / 12, dec: (dec * Math.PI) / 180 });
+
 export default function Celestial() {
     const {observatory, sunSet }= useObserverStore();
     const { catalog } = useCatalogStore()
@@ -36,7 +39,7 @@ export default function Celestial() {
       const dso: DSO[] = catalog.map((item: CatalogItem) => ({
         name: item.name,
         category: item.objectType,
-        pos : !item.dynamic?{ra: item.ra, dec: item.dec}:getCoordinatesForDynamicObject(item.name, filters.dateTime, observatory.latitude as number, observatory.longitude as number)||{ra: item.ra, dec: item.dec},
+        pos: toRadians((item.dynamic && getCoordinatesForDynamicObject(item.name, filters.dateTime, observatory.latitude as number, observatory.longitude as number)) || item),
         radius:item.dynamic?4:1,
         color:item.dynamic?"#db1d1dff":"rgba(216, 216, 19, 0.8)"
       }));
