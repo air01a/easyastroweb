@@ -4,7 +4,7 @@ uvicorn
 httpx
 pillow
 numpy
-starplot
+starplot>=0.23,<0.24  # API changée en 0.17 (projections, styles, export) ; tester avant de monter
 python-multipart
 astroalign
 astropy

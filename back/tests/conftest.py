@@ -6,16 +6,6 @@ import time
 
 import pytest
 
-try:  # la carte du ciel dépend d'une version précise de starplot (non figée dans requirements.txt)
-    from starplot import Projection  # noqa: F401
-except ImportError:
-    import sys
-    import types
-
-    _skymap = types.ModuleType("services.skymap")
-    _skymap.generate_dso_image = _skymap.generate_map = lambda *a, **k: None
-    sys.modules["services.skymap"] = _skymap
-
 SIMULATORS = [
     "indi_simulator_telescope",
     "indi_simulator_ccd",
