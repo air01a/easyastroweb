@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Menu, Telescope, X } from 'lucide-react';
 import { NavButton } from '../navbutton/navbutton';
+import LanguageButton from './languageButton';
 import NightModeButton from './nightModeButton';
 import type { NavBarProps } from './navbar.type';
 import { useLocation } from "react-router-dom";
@@ -42,6 +43,7 @@ export default function NavBar({menu}:NavBarProps) {
           {getMenu()}
         </div>
 
+        <LanguageButton />
         <NightModeButton />
 
         {/* Mobile Menu Toggle */}

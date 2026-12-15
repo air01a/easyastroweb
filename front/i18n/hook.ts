@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 
 type SupportedLanguage = 'en' | 'fr' ;
 
+const STORAGE_KEY = 'language'; // absent : langue du navigateur
+
 const supportedLanguages: SupportedLanguage[] = ['en', 'fr'];
 
 const isLanguageSupported = (lang: string): lang is SupportedLanguage => {
@@ -13,12 +15,12 @@ const isLanguageSupported = (lang: string): lang is SupportedLanguage => {
 export const useLanguage = () => {
   const { i18n } = useTranslation();
   
-  // Récupérer la langue depuis le store
-  const storeLanguage = null;
+  const storeLanguage = localStorage.getItem(STORAGE_KEY);
   
   // Fonction pour changer la langue
   const changeLanguage = (language: string | null): void => {
     if (language === null) {
+      localStorage.removeItem(STORAGE_KEY);
       // Mode auto-detect : détecter depuis le navigateur
       const browserLang = navigator.language.split('-')[0];
       const detectedLang = isLanguageSupported(browserLang) ? browserLang : 'en';
@@ -27,6 +29,7 @@ export const useLanguage = () => {
     } else {
       // Langue fixée manuellement
       if (isLanguageSupported(language)) {
+        localStorage.setItem(STORAGE_KEY, language);
         i18n.changeLanguage(language);
       } else {
         console.warn(`Langue non supportée: ${language}`);
@@ -34,9 +37,9 @@ export const useLanguage = () => {
     }
   };
   
-  // Écouter les changements de langue dans le store
+  // Appliquer la langue choisie, ou celle du navigateur
   useEffect(() => {
-    if (storeLanguage === null) {
+    if (storeLanguage === null || !isLanguageSupported(storeLanguage)) {
       // Mode auto-detect
       const browserLang = navigator.language.split('-')[0];
       const detectedLang = isLanguageSupported(browserLang) ? browserLang : 'en';

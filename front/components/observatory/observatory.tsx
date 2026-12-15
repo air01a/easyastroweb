@@ -82,7 +82,7 @@ const ObservatoryList: React.FC<Props> = ({ items, formLayout, onEdit, CardCompo
           showCancelButton: true,
           confirmButtonColor: "#3085d6",
           cancelButtonColor: "#d33",
-          confirmButtonText: t('delete')
+          confirmButtonText: t('form.delete')
         }).then((result) => {        
           if (result.isConfirmed) {
             //const newItems = items.filter((item) => item.id !== deletedItem.id);

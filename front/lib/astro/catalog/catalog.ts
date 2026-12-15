@@ -1,7 +1,6 @@
 import type { CatalogItem } from './catalog.type';
 import { Observer, MakeTime, Equator, Horizon, Body, MoonPhase  } from 'astronomy-engine';
 import { equCoordStringToDecimal, getMoonCoordinates, angularSeparation,  getHoursForObject, toRadians, getAltitudeData, getNextSunsetDate, getNextSunriseDate, isObjectVisible } from '../astro-utils';
-import i18n from '../../../i18n/i18n';
 
 export function getCoordinatesForDynamicObject(
   object: string,
@@ -33,9 +32,9 @@ export async function computeCatalog(
   const sunset = getNextSunsetDate(latitude, longitude, true)?.date || new Date();
   const sunsetHours = sunset.getHours()+sunset.getMinutes()/60
   let descriptions=[];
-  const currentLanguage = i18n.language
 
-  const descriptionFile = (await fetch(`/catalog/objects.${currentLanguage}.json`));
+  // Descriptions disponibles en français seulement, quelle que soit la langue.
+  const descriptionFile = await fetch("/catalog/objects.fr.json");
   if (descriptionFile.ok) {
     descriptions = await descriptionFile.json();
   }

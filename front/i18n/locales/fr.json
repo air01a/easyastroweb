@@ -17,6 +17,7 @@
         "dark_manager":"Gestion des darks"
     },
     "form" : {
+        "dontdelete": "Ne pas supprimer",
         "confirm":"Êtes vous sur ?",
         "noReverse": "Cette action ne pourra pas être annulée",
         "change":"Changer",
@@ -48,6 +49,7 @@
         "observationTime":"Date & heure d’observation"
     },
     "catalog": {
+        "illumination": "Illumination",
         "emission_nebula":"Nébuleuse en émission",
         "reflection_nebula":"Nébuleuse par réflexion",
         "double_star":"Étoile double",
