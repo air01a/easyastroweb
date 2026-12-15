@@ -82,3 +82,36 @@ export const formatDuration = (seconds: number) => {
   const minutes = Math.round(seconds / 60);
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
 };
+
+const SNAP = 5 / 60; // accroche aux 5 minutes
+
+/** Répercute un décalage (s) : les suivants gardent leur heure tant que leur attente le permet. */
+const absorbShift = (targets: PlanTarget[], position: number, shift: number): PlanTarget[] => {
+  let rest = Math.round(shift);
+  return targets.map((target, i) => {
+    if (i <= position || rest === 0) return target;
+    const delay = Math.max(0, target.delay - rest);
+    rest -= target.delay - delay;
+    return { ...target, delay };
+  });
+};
+
+/** Fait commencer un objet à l'heure voulue, au plus tôt à la fin du précédent. */
+export function moveTarget(targets: PlanTarget[], slots: Slot[], position: number, start: number): PlanTarget[] {
+  const earliest = slots[position].start - targets[position].delay / 3600;
+  const snapped = Math.round(start / SNAP) * SNAP;
+  const delay = start - earliest < SNAP ? 0 : Math.max(0, Math.round((snapped - earliest) * 3600));
+  const moved = targets.map((target, i) => (i === position ? { ...target, delay } : target));
+  return absorbShift(moved, position, delay - targets[position].delay);
+}
+
+/** Ajuste le nombre d'images de la dernière série pour finir au plus près de l'heure voulue. */
+export function resizeTarget(targets: PlanTarget[], slots: Slot[], position: number, end: number): PlanTarget[] {
+  const target = targets[position];
+  const last = target.captures[target.captures.length - 1];
+  if (!last || !(last.exposureTime > 0)) return targets;
+  const others = targetSeconds(target) - captureSeconds(last);
+  const imageCount = Math.max(1, Math.round(((end - slots[position].start) * 3600 - others) / last.exposureTime));
+  const resized = { ...target, captures: [...target.captures.slice(0, -1), { ...last, imageCount }] };
+  return absorbShift(targets.map((t, i) => (i === position ? resized : t)), position, targetSeconds(resized) - targetSeconds(target));
+}

@@ -95,8 +95,11 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const updateTarget = (updated: PlanTarget) =>
-    setTargets((previous) => previous.map((target) => (target.index === updated.index ? updated : target)));
+  const updateTargets = (updated: PlanTarget[]) => {
+    const byIndex = new Map(updated.map((target) => [target.index, target]));
+    setTargets((previous) => previous.map((target) => byIndex.get(target.index) ?? target));
+  };
+  const updateTarget = (updated: PlanTarget) => updateTargets([updated]);
 
   // Nouvelle série : copie de la dernière avec le filtre suivant (pratique en LRVB).
   const addCapture = (target: PlanTarget) => {
@@ -168,7 +171,7 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
               )}
             </div>
           }>
-            <NightTimeline targets={visible} slots={slots} names={visible.map((target) => items.get(target.index)!.name)} sunset={Math.min(sunset, planStart)} sunrise={sunrise} />
+            <NightTimeline targets={visible} slots={slots} names={visible.map((target) => items.get(target.index)!.name)} sunset={Math.min(sunset, planStart)} sunrise={sunrise} onChange={updateTargets} />
           </Card>
 
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>

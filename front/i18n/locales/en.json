@@ -1,5 +1,6 @@
 {
     "plan": {
+        "timelineHint": "Drag a block to move it, pull its right edge to change the number of images.",
         "startAt": "Start",
         "now": "Now",
         "auto": "Auto",

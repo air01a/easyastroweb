@@ -95,7 +95,7 @@ export default function TargetCard({ position, target, item, slot, sunset, sunri
         </button>
         <label className="flex items-center gap-2 text-sm text-slate-400">
           {t("plan.waitBefore")}
-          <input type="number" min={0} step={5} value={target.delay / 60 || ""} placeholder="0"
+          <input type="number" min={0} step={5} value={Math.round(target.delay / 60) || ""} placeholder="0"
             onChange={(e) => onChange({ ...target, delay: Math.max(0, Number(e.target.value) || 0) * 60 })}
             className="w-20 rounded-lg border border-white/20 bg-slate-800 px-2 py-1.5 text-right text-white focus:border-sky-400 focus:outline-none" />
           min
