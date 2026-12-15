@@ -1,13 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type {  PlanHistory} from "../../types/api.type";
 import { apiService } from "../../api/api";
-import { X } from "lucide-react";
+import { ImageOff, X } from "lucide-react";
 import { useTranslation } from 'react-i18next';
+
+/** Miniature du résultat, ou vignette neutre si l'image n'existe pas ou plus (fichier supprimé : 404). */
+function Thumbnail({ src, onOpen }: { src: string | null; onOpen: (src: string) => void }) {
+  const { t } = useTranslation();
+  const [missing, setMissing] = useState(false);
+  const size = "w-32 h-20 shrink-0 rounded border border-white/10 mt-2 md:mt-0";
+
+  if (!src || missing) {
+    return (
+      <div className={`${size} flex flex-col items-center justify-center gap-1 bg-slate-800 text-slate-500`}>
+        <ImageOff className="h-6 w-6" />
+        <span className="text-xs">{t("plan.noImage")}</span>
+      </div>
+    );
+  }
+  return <img src={src} alt="Miniature" className={`${size} object-cover cursor-pointer`} onError={() => setMissing(true)} onClick={() => onOpen(src)} />;
+}
 
 export default function History({ refreshKey }: { refreshKey: number }) {
   const [history, setHistory] = useState<PlanHistory[]>([]);
   const [modalImage, setModalImage] = useState<string | null>(null);
-  const randomRef = useRef(Math.random());
 
   const { t } = useTranslation();
   const fetchHistory = async () => {
@@ -56,12 +72,11 @@ export default function History({ refreshKey }: { refreshKey: number }) {
                   </div>
 
                 </div>
-                {plan.jpg && plan.end &&(
-                  <img
-                    src={apiService.getBaseUrl() + `/observation/history/${index}?t=${index}`}
-                    alt="Miniature"
-                    className="w-32 h-20 object-cover rounded border mt-2 md:mt-0 cursor-pointer"
-                    onClick={() => setModalImage(apiService.getBaseUrl() + `/observation/history/${index}?t=${randomRef}i=${index}`)}
+                {plan.end && (
+                  <Thumbnail
+                    key={`${index}-${plan.real_start}`}
+                    src={plan.jpg ? `${apiService.getBaseUrl()}/observation/history/${index}?t=${encodeURIComponent(plan.real_start ?? index)}` : null}
+                    onOpen={setModalImage}
                   />
                 )}
               </div>

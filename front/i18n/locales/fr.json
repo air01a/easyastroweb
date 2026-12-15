@@ -84,6 +84,7 @@
         "validDelay":"OK"
     },
     "plan" : {
+        "noImage":"Pas d'image",
         "timelineHint":"Glisse un bloc pour le décaler, tire le bord droit d'une série pour changer son nombre d'images.",
         "startAt":"Départ",
         "now":"Maintenant",
