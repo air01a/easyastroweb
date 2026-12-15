@@ -25,5 +25,37 @@
         "save": "Save and apply",
         "saving": "Applying...",
         "saved": "Driver applied: {{connected}}/{{total}} devices connected"
+    },
+    "focuser": {
+        "showFocus": "Show info",
+        "hideFocus": "Hide info",
+        "startAutofocus": "Autofocus",
+        "loop": "Loop",
+        "stop": "Stop",
+        "exposure": "Expo",
+        "position": "Position",
+        "moving": "moving...",
+        "chart": {
+            "title": "Focus curve",
+            "running": "Running",
+            "done": "Done",
+            "failed": "Failed",
+            "waiting": "Waiting for the first measurement…",
+            "bestPosition": "Best position",
+            "fwhmMin": "Min. FWHM",
+            "validMeasures": "Valid measurements",
+            "fit": "Fit",
+            "parabolic": "parabola",
+            "hyperbolic": "hyperbola",
+            "minimum": "measured minimum",
+            "measures": "Measurements",
+            "fitCurve": "Fitted curve",
+            "noStars": "No stars",
+            "stars": "stars",
+            "position": "Focuser position",
+            "fwhm": "FWHM (px)",
+            "failedHint": "No curve could be fitted: {{valid}} valid measurement(s) out of {{total}}. Check that stars are visible (pointing, exposure, clouds) and that the focus range brackets the focal point.",
+            "best": "Best focus"
+        }
     }
 }

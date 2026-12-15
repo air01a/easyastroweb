@@ -55,18 +55,29 @@ export type FhwmType = Record<string, number|string>|null;
 
 export interface FwhmPoint {
   focus_position: number;
-  fwhm: number;
+  fwhm: number | null;
   num_stars: number;
   valid: boolean;
 }
 
+export interface AutofocusFit {
+  method: "parabolic" | "hyperbolic";
+  r_squared: number;
+  x: number[];
+  y: number[];
+}
+
+/** Vide pendant l'autofocus ; best_position null et error renseigné en cas d'échec. */
 export interface AutofocusResult {
-  best_position: number;
-  total_measurements: number;
-  fwhm_min: number;
-  fwhm_max: number;
-  position_min: number;
-  position_max: number;
+  best_position?: number | null;
+  error?: string;
+  total_measurements?: number;
+  valid_measurements?: number;
+  fwhm_min?: number;
+  fwhm_max?: number;
+  position_min?: number;
+  position_max?: number;
+  fit?: AutofocusFit | null;
 }
 
 export type FwhmResults = [FwhmPoint[], AutofocusResult ];

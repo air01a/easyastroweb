@@ -144,7 +144,29 @@
         "stop":"Arrêter",
         "exposure":"Expo",
         "position":"Position",
-        "moving":"en mouvement..."
+        "moving":"en mouvement...",
+        "chart": {
+            "title":"Courbe de mise au point",
+            "running":"En cours",
+            "done":"Terminé",
+            "failed":"Échec",
+            "waiting":"En attente de la première mesure…",
+            "bestPosition":"Meilleure position",
+            "fwhmMin":"FWHM min.",
+            "validMeasures":"Mesures valides",
+            "fit":"Ajustement",
+            "parabolic":"parabole",
+            "hyperbolic":"hyperbole",
+            "minimum":"minimum mesuré",
+            "measures":"Mesures",
+            "fitCurve":"Courbe ajustée",
+            "noStars":"Aucune étoile",
+            "stars":"étoiles",
+            "position":"Position du focuser",
+            "fwhm":"FWHM (px)",
+            "failedHint":"Aucune courbe n'a pu être ajustée : {{valid}} mesure(s) valide(s) sur {{total}}. Vérifiez que des étoiles sont visibles (pointage, exposition, nuages) et que la plage de mise au point encadre le point focal.",
+            "best":"Meilleur focus"
+        }
     },
     "global": {
 

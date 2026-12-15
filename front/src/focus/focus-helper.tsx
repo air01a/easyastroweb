@@ -53,7 +53,8 @@ export default function FocusHelper() {
             const results = await apiService.getFocus();
 
             setFwhmResults(results);
-            if (results && results[1].best_position) {
+            // Terminé : meilleure position trouvée, ou échec signalé (best_position null)
+            if (results && results[1] && "best_position" in results[1]) {
               setBinning();
               setIsAutoFocusRunning(false);
             } 
@@ -130,6 +131,7 @@ export default function FocusHelper() {
     }
     setLoopEnabled(false);
     setIsAutoFocusRunning(true);
+    setFwhmResults([[], {}]);  // repart d'une courbe vide
     apiService.startAutoFocus();
     
 
@@ -155,7 +157,7 @@ export default function FocusHelper() {
       </div>
       {(isLoading) && <LoadingIndicator text={t("global.loading")}/>}
       {( fwhmResults) && (
-        <div className="w-[50%] "><FwhmChart data={fwhmResults} /></div>
+        <div className="w-full max-w-3xl"><FwhmChart data={fwhmResults} /></div>
       )}
       <div className="flex items-center gap-2">
         <span className="text-sm text-gray-400">FWHM:</span>
