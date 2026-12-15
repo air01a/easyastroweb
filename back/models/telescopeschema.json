@@ -58,6 +58,13 @@
     "defaultValue": 50,
     "required":true
   },
+  {
+    "fieldName": "focuser_max_travel",
+    "description": "Maximum focuser travel from start during autofocus search (0 = half of the focuser range)",
+    "fieldType": "INPUT",
+    "varType": "INT",
+    "defaultValue": 0
+  },
     {
     "fieldName": "has_gps",
     "description": "Telescope has GPS (no sync)",

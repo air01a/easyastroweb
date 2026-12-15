@@ -181,23 +181,79 @@ class AutoFocusLib:
         """
         return [m for m in self.measurements if m['valid']]
     
-    def calculate_best_focus(self) -> Tuple[Optional[int], Optional[str], Dict[str, Any]]:
+    @staticmethod
+    def mean_by_position(measurements: List[Dict[str, Any]]) -> Dict[int, float]:
+        """FWHM moyenne des mesures valides, par position croissante."""
+        by_position: Dict[int, List[float]] = {}
+        for m in measurements:
+            if m['valid']:
+                by_position.setdefault(int(m['focus_position']), []).append(float(m['fwhm']))
+        return {p: float(np.mean(by_position[p])) for p in sorted(by_position)}
+
+    def unbracketed_direction(self, measurements: List[Dict[str, Any]]) -> Optional[str]:
+        """Sens ('lower'/'higher') à explorer si ces mesures n'encadrent pas le point focal, sinon None.
+
+        La FWHM doit remonter d'au moins FLAT_CURVE_VARIATION des deux côtés. Creux et bords
+        sont moyennés : un écart max/min de 10 % peut venir du seul bruit.
+        """
+        fwhm = np.array(list(self.mean_by_position(measurements).values()))
+        if len(fwhm) < 3:
+            return None
+        best = int(np.argmin(fwhm))
+        bottom = fwhm[max(best - 1, 0):best + 2].mean()
+        edge = 2 if len(fwhm) >= 6 else 1
+        if min(fwhm[:edge].mean(), fwhm[-edge:].mean()) >= bottom * (1 + FLAT_CURVE_VARIATION):
+            return None
+        half = len(fwhm) // 2
+        return 'lower' if fwhm[:half].mean() < fwhm[-half:].mean() else 'higher'
+
+    def publish_result(self, result: Dict[str, Any]) -> None:
+        """Résultat lu par le front ; la présence de best_position termine l'autofocus."""
+        telescope_state.last_focus[1] = result
+
+    def publish_search_failure(self, bracketed: bool) -> Dict[str, Any]:
+        """Échec : FWHM encore en baisse à la limite de la course, ou courbe inexploitable une fois encadrée."""
+        curve = self.mean_by_position(self.measurements)
+        positions = list(curve)
+        best = min(curve, key=curve.get)
+        details = {
+            'error': 'Courbe inexploitable autour du point focal' if bracketed else 'Point focal hors de la course autorisée',
+            'reason': 'no_curve' if bracketed else 'not_bracketed',
+            'direction': 'lower' if best - positions[0] <= positions[-1] - best else 'higher',
+            'total_measurements': len(self.measurements),
+            'valid_measurements': len(self.get_valid_measurements()),
+            'fwhm_min': min(curve.values()),
+            'fwhm_max': max(curve.values()),
+            'position_min': positions[0],
+            'position_max': positions[-1],
+        }
+        self.publish_result({'best_position': None, **details})
+        return details
+
+    def calculate_best_focus(self, measurements: Optional[List[Dict[str, Any]]] = None,
+                             publish: bool = True, window: Optional[int] = None) -> Tuple[Optional[int], Optional[str], Dict[str, Any]]:
         """
         Calculates the best focus position based on stored measurements
+
+        Args:
+            measurements: Subset to fit (default: every stored measurement)
+            publish: If False, the result is not exposed to the front (autofocus still running)
+            window: Positions fitted on each side of the minimum (default: window_size)
 
         Returns:
             Tuple (best_position, method_used, detailed_information)
         """
-        valid_measurements = self.get_valid_measurements()
+        valid_measurements = [m for m in (self.measurements if measurements is None else measurements) if m['valid']]
+        publish_result = self.publish_result if publish else (lambda result: None)
         
         if len(valid_measurements) < 3:
             self.logger.error("Pas assez de mesures valides pour l'ajustement de courbe")
             details = {
                 'error': 'Pas assez de mesures valides',
                 'total_measurements': len(self.measurements),
-                'valid_measurements': len(valid_measurements)
+                'valid_measurements': len(self.get_valid_measurements())
             }
-            telescope_state.last_focus[1] = {'best_position': None, 'reason': 'not_enough_valid', **details}
+            publish_result({'best_position': None, 'reason': 'not_enough_valid', **details})
             return None, None, details
         
         # Data extraction
@@ -228,18 +284,19 @@ class AutoFocusLib:
                 'direction': direction,
                 'variation': float(variation),
                 'total_measurements': len(self.measurements),
-                'valid_measurements': len(valid_measurements),
+                'valid_measurements': len(self.get_valid_measurements()),
                 'fwhm_min': float(np.min(fwhm_values)),
                 'fwhm_max': float(np.max(fwhm_values)),
                 'position_min': int(np.min(positions)),
                 'position_max': int(np.max(positions)),
             }
-            telescope_state.last_focus[1] = {'best_position': None, **details}
+            publish_result({'best_position': None, **details})
             return None, None, details
 
         min_idx = np.argmin(mean_y)
-        start_idx = max(min_idx - self.window_size, 0)
-        end_idx = min(min_idx + self.window_size + 1, len(fwhm_values))
+        window = window or self.window_size
+        start_idx = max(min_idx - window, 0)
+        end_idx = min(min_idx + window + 1, len(fwhm_values))
         subset_positions = unique_x[start_idx:end_idx]
         subset_fwhm = mean_y[start_idx:end_idx]
 
@@ -289,6 +346,8 @@ class AutoFocusLib:
                 )
                 
                 a, b, c, d = popt_hyp
+                if not min(positions) <= b <= max(positions):
+                    raise ValueError(f"minimum {b:.0f} hors de la plage mesurée")
                 best_focus_pos = int(round(b))
                 best_model = "hyperbolic"
                 fit_info = {
@@ -315,22 +374,22 @@ class AutoFocusLib:
             'best_position': best_focus_pos,
             'fit_info': fit_info,
             'total_measurements': len(self.measurements),
-            'valid_measurements': len(valid_measurements),
+            'valid_measurements': len(self.get_valid_measurements()),
             'fwhm_range': (float(np.min(fwhm_values)), float(np.max(fwhm_values))),
             'position_range': (int(np.min(positions)), int(np.max(positions)))
         }
         best_focus_pos = int(best_focus_pos)  # numpy -> int : la route renvoie ce dict en JSON
         detailed_info['best_position'] = best_focus_pos
-        telescope_state.last_focus[1] = {
+        publish_result({
             'best_position': best_focus_pos,
             'total_measurements': len(self.measurements),
-            'valid_measurements': len(valid_measurements),
+            'valid_measurements': len(self.get_valid_measurements()),
             'fwhm_min': float(np.min(fwhm_values)),
             'fwhm_max': float(np.max(fwhm_values)),
             'position_min': int(np.min(positions)),
             'position_max': int(np.max(positions)),
             'fit': self._fit_curve(best_model, fit_info, positions),
-        }
+        })
         self.logger.info(f"Meilleure position de focus: {best_focus_pos} (méthode: {best_model})")
         return best_focus_pos, best_model, detailed_info
     
@@ -462,7 +521,7 @@ class AutoFocusLib:
         
         return {
             'total_measurements': len(self.measurements),
-            'valid_measurements': len(valid_measurements),
+            'valid_measurements': len(self.get_valid_measurements()),
             'fwhm_stats': {
                 'min': float(np.min(fwhm_values)),
                 'max': float(np.max(fwhm_values)),

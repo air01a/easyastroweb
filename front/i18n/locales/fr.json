@@ -148,6 +148,11 @@
         "chart": {
             "title":"Courbe de mise au point",
             "running":"En cours",
+            "sweep":"Balayage",
+            "search":"Recherche du point focal",
+            "refine":"Affinage",
+            "limitHint_lower":"Point focal non atteint : la FWHM baisse encore vers {{from}}, à la limite de la course autorisée. Rapprochez le focuser dans ce sens ou augmentez la course maximale dans la configuration du télescope.",
+            "limitHint_higher":"Point focal non atteint : la FWHM baisse encore vers {{to}}, à la limite de la course autorisée. Rapprochez le focuser dans ce sens ou augmentez la course maximale dans la configuration du télescope.",
             "done":"Terminé",
             "failed":"Échec",
             "waiting":"En attente de la première mesure…",

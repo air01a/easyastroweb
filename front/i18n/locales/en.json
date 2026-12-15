@@ -38,6 +38,11 @@
         "chart": {
             "title": "Focus curve",
             "running": "Running",
+            "sweep": "Sweeping",
+            "search": "Searching for focus",
+            "refine": "Refining",
+            "limitHint_lower": "Focus not reached: FWHM is still decreasing towards {{from}}, at the limit of the allowed travel. Move the focuser that way or raise the maximum travel in the telescope settings.",
+            "limitHint_higher": "Focus not reached: FWHM is still decreasing towards {{to}}, at the limit of the allowed travel. Move the focuser that way or raise the maximum travel in the telescope settings.",
             "done": "Done",
             "failed": "Failed",
             "waiting": "Waiting for the first measurement…",

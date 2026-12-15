@@ -198,7 +198,7 @@ const FwhmChart: React.FC<FwhmChartProps> = ({ data, height = 360 }) => {
     <div className="w-full rounded-xl border border-white/10 bg-black/40 backdrop-blur p-4 space-y-4 text-white">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-base font-semibold">{t("focuser.chart.title")}</h3>
-        <span className={`text-xs px-2 py-0.5 rounded-full ${badge}`}>{t(`focuser.chart.${status}`)}</span>
+        <span className={`text-xs px-2 py-0.5 rounded-full ${badge}`}>{t(`focuser.chart.${status === "running" && result.phase ? result.phase : status}`)}</span>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -213,6 +213,11 @@ const FwhmChart: React.FC<FwhmChartProps> = ({ data, height = 360 }) => {
           {result.reason === "flat_curve"
             ? t(`focuser.chart.flatHint_${result.direction ?? "lower"}`, {
                 variation: Math.round((result.variation ?? 0) * 100),
+                from: formatInt(result.position_min ?? xLo),
+                to: formatInt(result.position_max ?? xHi),
+              })
+            : result.reason === "not_bracketed"
+            ? t(`focuser.chart.limitHint_${result.direction ?? "lower"}`, {
                 from: formatInt(result.position_min ?? xLo),
                 to: formatInt(result.position_max ?? xHi),
               })

@@ -10,8 +10,18 @@ from ws.websocket_manager import ws_manager
 from models.state import telescope_state
 
 from abc import ABC, abstractmethod
-from services.focuser import AutoFocusLib
+from services.focuser import AutoFocusLib, FLAT_CURVE_VARIATION
+from services.focus_search import bracket_focus, focus_limits
 from models.constants import AUTOMATE_STEP
+
+MAX_REFINE_SWEEPS = 5
+REFINE_INTERVALS = 8  # positions par balayage d'affinage, moins une
+REFINE_WINDOW = REFINE_INTERVALS // 2  # ajustement sur tout le balayage d'affinage
+
+
+class AutofocusStopped(Exception):
+    """Arrêt demandé par l'utilisateur pendant l'autofocus."""
+
 
 class BasicAutomate(threading.Thread, ABC):
     def __init__(self, telescope_interface, name: str):
@@ -129,6 +139,104 @@ class BasicAutomate(threading.Thread, ABC):
         self.set_status("stopped")
 
 
+    def _focus_phase(self, phase: str):
+        telescope_state.last_focus[1] = {"phase": phase}
+        logger.info(f"[Focuser] - Phase {phase}")
+
+    def _measure_focus(self, position: int, images: int) -> list:
+        """Déplace le focuser et mesure la FWHM ; renvoie les mesures (valides ou non)."""
+        if self._stop_requested:
+            raise AutofocusStopped()
+        logger.info(f"[Focuser] - Moving to position {position}")
+        self.telescope_interface.move_focuser(position)
+        results = []
+        for i in range(images):
+            if self._stop_requested:
+                raise AutofocusStopped()
+            logger.info(f"[Focuser] - Taking picture {i}")
+            try:
+                fit = self.telescope_interface.capture_to_fit(CONFIG['global'].get('focuser_exposition',4),0,0,f"{position}","",Path(CONFIG['global'].get("fits_storage_dir")).resolve(),100)
+                # Image d'origine : la conversion en 8 bits (/255) effaçait les étoiles
+                # faibles d'un ciel sombre (fond ~5 ADU sur le simulateur).
+                image = FitsImageManager.quick_process(fit).data
+            except Exception as e:
+                logger.error(f"[FOCUS] - Error capturing image {e}")
+                continue
+            result = self.autofocus.analyze_image(image,position)
+            results.append(result)
+            self.set_status(f"Focusing at {position}, FWHM : [{result['fwhm']}]", "FOCUSER", "STATUS")
+            ws_manager.broadcast_sync(ws_manager.format_message("FOCUSER","NEWIMAGE"))
+            if not result['valid']:
+                logger.error("[Focuser] - Invalid capture for autofocus")
+        if self._stop_requested:
+            raise AutofocusStopped()
+        return results
+
+    def _sweep_focus(self, positions) -> list:
+        images = CONFIG['global'].get('focuser_image_by_position', 1)
+        return [m for position in positions for m in self._measure_focus(position, images)]
+
+    def _search_fwhm(self, position: int):
+        """Une seule pose par position pendant la recherche, une seconde si aucune étoile."""
+        for _ in range(2):
+            for m in self._measure_focus(position, 1):
+                if m['valid']:
+                    return m['fwhm']
+        return None
+
+    def _find_best_focus(self, start: int):
+        """Balayage configuré, puis recherche et affinage si le point focal n'y est pas encadré."""
+        focuser_range = CONFIG['camera'].get('focuser_range', 250)
+        focuser_step = CONFIG['camera'].get('focuser_step', 50)
+        limits = focus_limits(start, self.telescope_interface.get_max_focuser_step(),
+                              CONFIG['camera'].get('focuser_max_travel', 0))
+
+        positions = range(start - focuser_range, start + focuser_range, focuser_step)
+        if limits:
+            positions = [p for p in positions if limits[0] <= p <= limits[1]]
+        self._focus_phase("sweep")
+        measurements = self._sweep_focus(positions)
+
+        direction = self.autofocus.unbracketed_direction(measurements)
+        if direction is None or limits is None:
+            return self.autofocus.calculate_best_focus(measurements)
+
+        self._focus_phase("search")
+        bracket = bracket_focus(self.autofocus.mean_by_position(measurements), self._search_fwhm,
+                                direction, 2 * focuser_range, limits)
+        final = None
+        if bracket:
+            self._focus_phase("refine")
+            final = self._refine_focus(bracket, limits, focuser_step)
+        if final:
+            return self.autofocus.calculate_best_focus(final, window=REFINE_WINDOW)
+
+        _, _, details = self.autofocus.calculate_best_focus(publish=False)
+        if details.get('reason') == 'flat_curve':
+            return self.autofocus.calculate_best_focus()
+        return None, None, self.autofocus.publish_search_failure(bracketed=bracket is not None)
+
+    def _refine_focus(self, bracket, limits, focuser_step: int):
+        """Balayages de plus en plus serrés ; renvoie les mesures du dernier exploitable.
+
+        S'arrête avant que la courbe redevienne plate : plus près, le bruit l'emporte.
+        """
+        low, high = bracket
+        final = None
+        for _ in range(MAX_REFINE_SWEEPS):
+            step = max((high - low) // REFINE_INTERVALS, 1)
+            measurements = self._sweep_focus(range(low, high + 1, step))
+            best, _, _ = self.autofocus.calculate_best_focus(measurements, publish=False, window=REFINE_WINDOW)
+            curve = self.autofocus.mean_by_position(measurements)
+            if best is None or min(curve, key=curve.get) in (min(curve), max(curve)):
+                break
+            final = measurements
+            near = [f for p, f in curve.items() if abs(p - best) <= 2 * step]
+            if step <= focuser_step or (max(near) - min(near)) / min(near) < 2 * FLAT_CURVE_VARIATION:
+                break
+            low, high = max(best - 2 * step, limits[0]), min(best + 2 * step, limits[1])
+        return final
+
     def get_focus(self, ra: float, dec: float):
         self.set_status(f"Finding good stars area for focusing", "FOCUSER", "STATUS")
         self.automate_step = AUTOMATE_STEP["FOCUSING"]
@@ -153,41 +261,16 @@ class BasicAutomate(threading.Thread, ABC):
         self.set_status(f"Focusing", "FOCUSER", "STATUS")
 
         current_position = self.telescope_interface.focuser_get_current_position()
-        focuser_range = CONFIG['camera'].get('focuser_range', 250)
-        focuser_step = CONFIG['camera'].get('focuser_step', 50)
-        positions = list(range(current_position-focuser_range, current_position+focuser_range, focuser_step))
+        self.autofocus.clear_measurements()  # un plan enchaîne plusieurs autofocus
+        telescope_state.last_focus = [self.autofocus.measurements, {}]
 
-        for position in positions:
-            if self._stop_requested:
-                break
-            logger.info(f"[Focuser] - Moving to position {position}")
-
-            self.telescope_interface.move_focuser(position)
-            for i in range(CONFIG['global'].get('focuser_image_by_position',1)):
-                if self._stop_requested:
-                    break
-                logger.info(f"[Focuser] - Taking picture {i}")
-                try:
-                    fit = self.telescope_interface.capture_to_fit(CONFIG['global'].get('focuser_exposition',4),0,0,f"{position}","",Path(CONFIG['global'].get("fits_storage_dir")).resolve(),100)
-                    # Image d'origine : la conversion en 8 bits (/255) effaçait les étoiles
-                    # faibles d'un ciel sombre (fond ~5 ADU sur le simulateur).
-                    image = FitsImageManager.quick_process(fit).data
-                except Exception as e:
-                    logger.error(f"[FOCUS] - Error capturing image {e}")
-                    continue
-                result = self.autofocus.analyze_image(image,position)
-                self.set_status(f"Focusing at {position}, FWHM : [{result['fwhm']}]", "FOCUSER", "STATUS")
-                ws_manager.broadcast_sync(ws_manager.format_message("FOCUSER","NEWIMAGE"))
-
-                if not result['valid']:
-                    logger.error("[Focuser] - Invalid capture for autofocus")
-
-        if self._stop_requested:
+        try:
+            best_position, best_method, details = self._find_best_focus(current_position)
+        except AutofocusStopped:
             logger.info(f"[Focuser] - Autofocus stopped, back to {current_position}")
             self.telescope_interface.move_focuser(current_position)
             return None
 
-        best_position, best_method, details = self.autofocus.calculate_best_focus()
         logger.info(f"[Focuser] - Results {best_position}, method={best_method}")
         if best_position is None:
             # Pas de mesure exploitable : on ne déplace pas le focuser au hasard.

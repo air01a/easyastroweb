@@ -38,7 +38,12 @@ def _dark_sky(sigma, size=400, seed=0):
 class FakeScope:
     """Focuser + caméra : le flou des étoiles croît avec l'écart à BEST."""
 
-    def __init__(self, start=BEST + 100, fail_first_capture=False, blank=False, dark=False, defocus_steps=60):
+    def __init__(self, start=BEST + 100, fail_first_capture=False, blank=False, dark=False, defocus_steps=60,
+                 best=BEST, max_position=None, stars_within=None):
+        self.best = best
+        self.max_position = max_position  # None : butée inconnue, donc pas de recherche
+        self.stars_within = stars_within  # au-delà de cet écart, étoiles trop floues pour être vues
+        self.phases = []
         self.dark = dark
         self.defocus_steps = defocus_steps  # pas pour 1 px de flou en plus
         self.position = start
@@ -53,16 +58,20 @@ class FakeScope:
     def focuser_get_current_position(self):
         return self.position
 
+    def get_max_focuser_step(self):
+        return self.max_position
+
     def move_focuser(self, position):
         self.position = int(position)  # comme INDI : int(None) lève TypeError
         self.moves.append(self.position)
 
     def capture_to_fit(self, exposure, ra, dec, filter_name, target_name, path, gain):
         self.captures += 1
+        self.phases.append(dict(telescope_state.last_focus[1]))
         if self.fail_first_capture and self.captures == 1:
             raise FileNotFoundError("dossier absent")
-        sigma = 1.2 + abs(self.position - BEST) / self.defocus_steps
-        if self.blank:
+        sigma = 1.2 + abs(self.position - self.best) / self.defocus_steps
+        if self.blank or (self.stars_within and abs(self.position - self.best) > self.stars_within):
             data = np.zeros((300, 300)) + 1500
         elif self.dark:
             data = _dark_sky(sigma, seed=self.captures)
@@ -80,6 +89,7 @@ def run_focus(tmp_path, monkeypatch):
     monkeypatch.setitem(CONFIG["global"], "focuser_image_by_position", 1)
     monkeypatch.setitem(CONFIG["camera"], "focuser_range", 250)
     monkeypatch.setitem(CONFIG["camera"], "focuser_step", 50)
+    monkeypatch.setitem(CONFIG["camera"], "focuser_max_travel", 0)
     monkeypatch.setattr("models.basic_automate.ws_manager.broadcast_sync", lambda *a, **k: None)
     monkeypatch.setattr(telescope_state, "bin_x", 1)
     monkeypatch.setattr(telescope_state, "bin_y", 1)
@@ -222,3 +232,133 @@ def test_pure_noise_has_no_stars():
 def test_star_count_matches_real_stars():
     # 30 étoiles dans _stars : les pics de bruit ne doivent pas s'y ajouter.
     assert 25 <= AutoFocusLib().count_stars(_stars(1.5)) <= 30
+
+
+# ---------------------------------------------------------------- recherche adaptative
+# Ordres de grandeur du simulateur INDI : départ 65 461, point focal 36 700, butée 100 000.
+
+FAR = dict(best=36700, max_position=100000, defocus_steps=20000)
+TOLERANCE = 1500  # 0,075 px de sigma en plus, invisible sur une pose
+
+
+@pytest.mark.parametrize("start", [65461, 10000, 36900, 37500])
+def test_flat_curve_widens_then_refines_to_the_focus(run_focus, start):
+    scope = FakeScope(start=start, **FAR)
+    run_focus(scope)
+    result = telescope_state.last_focus[1]
+    assert result["best_position"] is not None, result
+    assert abs(scope.moves[-1] - 36700) <= TOLERANCE, scope.moves
+    assert scope.moves[-1] == result["best_position"]
+    assert scope.captures <= 60, scope.moves
+    json.dumps(telescope_state.last_focus)
+
+
+def test_good_first_curve_needs_no_search(run_focus):
+    scope = FakeScope(max_position=100000)
+    run_focus(scope)
+    assert scope.captures == 10  # 850 -> 1300 par pas de 50
+    assert abs(scope.moves[-1] - BEST) <= 50
+
+
+def test_sloped_first_curve_is_searched_not_fitted_at_its_edge(run_focus):
+    # Variation suffisante mais minimum au bord : le point focal est hors du balayage.
+    scope = FakeScope(start=BEST + 600, max_position=100000, defocus_steps=300)
+    run_focus(scope)
+    assert abs(scope.moves[-1] - BEST) <= 60, scope.moves
+
+
+def test_phases_are_published_without_ending_the_autofocus(run_focus):
+    # Le front considère l'autofocus terminé dès que best_position est présent.
+    scope = FakeScope(start=65461, **FAR)
+    run_focus(scope)
+    assert all("best_position" not in p for p in scope.phases)
+    phases = [p.get("phase") for p in scope.phases]
+    assert list(dict.fromkeys(phases)) == ["sweep", "search", "refine"]
+
+
+def test_search_stays_within_focuser_limits(run_focus):
+    scope = FakeScope(start=2000, best=1500, max_position=5000, defocus_steps=60000)
+    run_focus(scope)
+    assert min(scope.moves) >= 0 and max(scope.moves) <= 5000
+    assert scope.moves[-1] == 2000  # rien de mesurable dans cette course : retour au départ
+    assert telescope_state.last_focus[1]["reason"] == "flat_curve"
+
+
+def test_search_stays_within_max_travel_and_reports_direction(run_focus, monkeypatch):
+    monkeypatch.setitem(CONFIG["camera"], "focuser_max_travel", 10000)
+    scope = FakeScope(start=65461, **FAR)
+    run_focus(scope)
+    assert min(scope.moves) >= 55461 and max(scope.moves) <= 75461
+    assert scope.moves[-1] == 65461
+    result = telescope_state.last_focus[1]
+    assert result["best_position"] is None
+    assert result["reason"] == "not_bracketed" and result["direction"] == "lower"
+    json.dumps(telescope_state.last_focus)
+
+
+def test_default_max_travel_is_half_the_focuser_range(run_focus):
+    scope = FakeScope(start=90000, best=1000, max_position=100000, defocus_steps=20000)
+    run_focus(scope)
+    assert min(scope.moves) >= 40000
+    assert scope.moves[-1] == 90000
+
+
+def test_stars_lost_beyond_the_focus_still_bracket_it(run_focus):
+    scope = FakeScope(start=55000, stars_within=20000, **FAR)
+    run_focus(scope)
+    assert abs(scope.moves[-1] - 36700) <= TOLERANCE, scope.moves
+
+
+def test_unknown_focuser_limit_disables_the_search(run_focus):
+    scope = FakeScope(start=65461, best=36700, defocus_steps=20000)
+    run_focus(scope)
+    assert scope.captures == 10
+    assert scope.moves[-1] == 65461
+    assert telescope_state.last_focus[1]["reason"] == "flat_curve"
+
+
+def test_stop_during_search_goes_back(run_focus):
+    scope = FakeScope(start=65461, **FAR)
+    automate = fa_module.FocuserAutomate(scope)
+    original = scope.capture_to_fit
+
+    def capture(*a, **k):
+        if scope.captures == 12:  # 10 poses de balayage puis la recherche
+            automate._stop_requested = True
+        return original(*a, **k)
+
+    scope.capture_to_fit = capture
+    automate._execute_plan(None)
+    assert scope.captures == 13
+    assert scope.moves[-1] == 65461
+
+
+def test_second_autofocus_of_a_plan_starts_from_an_empty_curve(run_focus):
+    scope = FakeScope()
+    automate = run_focus(scope)
+    automate._execute_plan(None)
+    assert len(telescope_state.last_focus[0]) == scope.captures / 2
+
+
+def _measures(start, step, fwhm):
+    return [{"focus_position": start + i * step, "fwhm": f, "num_stars": 25, "valid": True} for i, f in enumerate(fwhm)]
+
+
+def test_noise_is_not_mistaken_for_a_focus_curve():
+    # Mesuré sur le simulateur INDI près du point focal : 10 % d'écart dû au seul bruit,
+    # accepté comme une courbe avec un R² de -17.
+    noise = _measures(37250, 50, [1.4037, 1.4078, 1.4010, 1.3577, 1.3313, 1.3969, 1.4649, 1.4213, 1.4444, 1.3758])
+    assert AutoFocusLib().unbracketed_direction(noise) is not None
+
+
+def test_real_curve_is_recognised_as_bracketed():
+    # Balayage d'affinage mesuré sur le simulateur INDI (point focal 36 700).
+    curve = _measures(28119, 2140, [2.28, 1.94, 1.64, 1.51, 1.42, 1.53, 1.65, 1.93, 2.28])
+    assert AutoFocusLib().unbracketed_direction(curve) is None
+
+
+def test_best_position_is_never_outside_the_measured_range():
+    # L'ajustement hyperbolique renvoyait 38 270 pour un balayage de 35 700 à 37 700.
+    noisy = _measures(35700, 250, [1.355, 1.389, 1.447, 1.31, 1.39, 1.312, 1.412, 1.377, 1.327])
+    best, _, _ = AutoFocusLib().calculate_best_focus(noisy)
+    assert best is None or 35700 <= best <= 37700

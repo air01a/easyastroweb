@@ -6,7 +6,7 @@ import { apiService } from "../../api/api";
 import { useObserverStore } from "../../store/store";
 import { useTranslation } from 'react-i18next';
 
-export default function FocusSlider({ onUpdate, loopEnable, disabled }: { onUpdate: () => void , loopEnable: (value: boolean) => void, disabled:boolean }) {
+export default function FocusSlider({ onUpdate, loopEnable, disabled, refreshKey = 0 }: { onUpdate: () => void , loopEnable: (value: boolean) => void, disabled:boolean, refreshKey?: number }) {
   const [position, setPosition] = useState(25000);
   const [maxPosition, setMaxPosition] = useState(25000);
   const [step, setStep] = useState(50);
@@ -30,6 +30,13 @@ export default function FocusSlider({ onUpdate, loopEnable, disabled }: { onUpda
     };
     getParams();
   }, [camera]);
+
+  // L'autofocus a déplacé le focuser : sans relecture, une flèche le renverrait
+  // à l'ancienne position et perdrait la mise au point.
+  useEffect(() => {
+    if (disabled || refreshKey === 0) return;
+    apiService.getFocuserPosition().then(setPosition);
+  }, [disabled, refreshKey]);
 
 
 

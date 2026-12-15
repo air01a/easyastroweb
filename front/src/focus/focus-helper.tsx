@@ -25,6 +25,7 @@ export default function FocusHelper() {
   const [fwhm, setFwhm] = useState<FhwmType>(null);
   const [fwhmLoading, setFwhmLoading] = useState<boolean>(false);
   const [fwhmResults, setFwhmResults] = useState<FwhmResults|null>()
+  const [positionRefresh, setPositionRefresh] = useState<number>(0);
   const [autofocusMeasure, setAutofocusMeasure] = useState<FwhmPoint | null>(null);
   const [isAutofocusRunning, setIsAutoFocusRunning] = useState<boolean>(false);
   const connect = useWebSocketStore((state) => state.connect);
@@ -60,6 +61,7 @@ export default function FocusHelper() {
             if (results && results[1] && "best_position" in results[1]) {
               setBinning();
               setIsAutoFocusRunning(false);
+              setPositionRefresh((n) => n + 1);
             } 
           }
         }
@@ -199,7 +201,7 @@ export default function FocusHelper() {
           <span className="font-mono">{formattedFwhm}</span>
         )}
       </div>
-       <FocusSlider onUpdate={captureImage} loopEnable={setLoopEnabled} disabled={isAutofocusRunning} />
+       <FocusSlider onUpdate={captureImage} loopEnable={setLoopEnabled} disabled={isAutofocusRunning} refreshKey={positionRefresh} />
         <ExposureTimeInput
           value={exposure}
           onChange={setExposure}

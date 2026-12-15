@@ -71,7 +71,9 @@ export interface AutofocusFit {
 export interface AutofocusResult {
   best_position?: number | null;
   error?: string;
-  reason?: "not_enough_valid" | "flat_curve";
+  /** Étape en cours : balayage configuré, recherche du point focal, affinage. */
+  phase?: "sweep" | "search" | "refine";
+  reason?: "not_enough_valid" | "flat_curve" | "not_bracketed" | "no_curve";
   direction?: "lower" | "higher";
   variation?: number;
   total_measurements?: number;
