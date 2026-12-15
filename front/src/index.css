@@ -10,3 +10,11 @@
 body {
   font-family: var(--font-geist-sans);
 }
+
+/* Mode rouge : le filtre SVG (index.html) ne garde que le canal rouge, images et graphiques compris. */
+html.night {
+  background: #000;
+  color-scheme: dark;
+  scrollbar-color: #600 #000; /* la barre du navigateur échappe au filtre */
+  filter: url(#night-filter);
+}

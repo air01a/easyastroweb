@@ -1,4 +1,7 @@
 {
+    "nav": {
+        "nightMode": "Red mode (night vision)"
+    },
     "plan": {
         "noImage": "No image",
         "timelineHint": "Drag a block to move it, pull the right edge of a series to change its number of images.",

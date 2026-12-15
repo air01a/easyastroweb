@@ -8,6 +8,7 @@
         "theScope":"Le téléscope"
     },
     "nav": {
+        "nightMode":"Mode rouge (vision nocturne)",
         "home":"Accueil",
         "catalog":"Catalogue",
         "plan":"Plan",

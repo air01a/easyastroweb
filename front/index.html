@@ -8,8 +8,17 @@
       <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>✨ EasyAstro</title>
+    <script>
+      // Avant le premier affichage, pour éviter un flash blanc en mode rouge.
+      if (localStorage.getItem("night-mode") === "1") document.documentElement.classList.add("night");
+    </script>
   </head>
   <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <filter id="night-filter" color-interpolation-filters="sRGB">
+        <feColorMatrix values="0.45 0.55 0.25 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" />
+      </filter>
+    </svg>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
