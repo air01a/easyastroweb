@@ -1,4 +1,6 @@
 from abc import ABC, abstractmethod
+import functools
+import threading
 import time
 from imageprocessing.fitsprocessor import FitsImageManager
 from utils.logger import logger
@@ -6,7 +8,30 @@ from services.configurator import CONFIG
 from pathlib import Path
 
 
+def _exclusive_capture(capture):
+    """Une seule exposition à la fois par caméra.
+
+    La page de mise au point (capture en boucle) et l'autofocus ou le scheduler
+    peuvent demander une pose en même temps : avec INDI, les deux attentes se
+    disputaient les images et l'une restait bloquée 124 s avant d'être perdue.
+    """
+    @functools.wraps(capture)
+    def wrapper(self, *args, **kwargs):
+        lock = self.__dict__.setdefault("_camera_lock", threading.RLock())
+        with lock:
+            return capture(self, *args, **kwargs)
+
+    wrapper._exclusive = True
+    return wrapper
+
+
 class TelescopeInterface(ABC):
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        capture = cls.__dict__.get("camera_capture")
+        if capture is not None and not getattr(capture, "_exclusive", False):
+            cls.camera_capture = _exclusive_capture(capture)
+
     def __init__(self):
         self.mount_name : str = "Not connected"
         self.fw_name : str = "Not connected"

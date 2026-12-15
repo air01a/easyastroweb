@@ -272,3 +272,19 @@ def test_network_error_is_reported_not_raised(scope, monkeypatch, call):
 
     monkeypatch.setattr(scope.client, "send", broken)
     assert call(scope) in (False, None)
+
+
+def test_concurrent_captures_both_get_an_image(scope):
+    # Page de mise au point (capture en boucle) + autofocus : les deux attentes se
+    # disputaient les images ; l'une restait bloquée 124 s puis était perdue.
+    import threading
+
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(scope.camera_capture(1, True))) for _ in range(2)]
+    for th in threads:
+        th.start()
+        time.sleep(0.3)
+    for th in threads:
+        th.join(timeout=20)
+    assert not any(th.is_alive() for th in threads), "une capture est restée bloquée"
+    assert len(results) == 2 and all(r is not None for r in results)
