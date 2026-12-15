@@ -23,10 +23,23 @@ def _stars(sigma, size=300, seed=0):
     return np.clip(img, 0, 65535)
 
 
+def _dark_sky(sigma, size=400, seed=0):
+    """Comme le simulateur INDI : fond ~5 ADU, étoiles de 30 à 65 000 ADU, saturées à 65 000."""
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[:size, :size]
+    img = rng.normal(5, 3, (size, size))
+    stars = np.random.default_rng(7)
+    peaks = np.concatenate([np.geomspace(20, 400, 37), np.full(3, 200000.0)])  # surtout faibles, 3 saturées
+    for (y, x), peak in zip(stars.uniform(20, size - 20, (40, 2)), peaks):
+        img += peak * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / (2 * sigma**2))
+    return np.clip(img, 0, 65000)
+
+
 class FakeScope:
     """Focuser + caméra : le flou des étoiles croît avec l'écart à BEST."""
 
-    def __init__(self, start=BEST + 100, fail_first_capture=False, blank=False):
+    def __init__(self, start=BEST + 100, fail_first_capture=False, blank=False, dark=False):
+        self.dark = dark
         self.position = start
         self.moves = []
         self.fail_first_capture = fail_first_capture
@@ -48,7 +61,12 @@ class FakeScope:
         if self.fail_first_capture and self.captures == 1:
             raise FileNotFoundError("dossier absent")
         sigma = 1.2 + abs(self.position - BEST) / 60
-        data = np.zeros((300, 300)) + 1500 if self.blank else _stars(sigma, seed=self.captures)
+        if self.blank:
+            data = np.zeros((300, 300)) + 1500
+        elif self.dark:
+            data = _dark_sky(sigma, seed=self.captures)
+        else:
+            data = _stars(sigma, seed=self.captures)
         path.mkdir(parents=True, exist_ok=True)
         name = path / f"focus-{self.position}-{self.captures}.fits"
         FitsImageManager.save_fits_from_array(data, name, {"EXPTIME": exposure})
@@ -135,3 +153,23 @@ def test_stop_interrupts_autofocus(run_focus, monkeypatch):
     automate._execute_plan(None)
     assert scope.captures == 1
     assert scope.moves[-1] == 1234  # focuser remis où il était
+
+
+def test_stars_found_on_dark_sky_like_the_simulator():
+    # Mesuré sur les poses du simulateur : 0 étoile détectée (conversion 8 bits qui
+    # efface tout ce qui est sous 255 ADU, seuil calé sur l'écart-type de l'image
+    # entière, gonflé par les étoiles saturées) au lieu de 50.
+    result = AutoFocusLib().analyze_image(_dark_sky(1.5), 0)
+    assert result["valid"], result
+    assert result["num_stars"] >= 20
+    assert 2.5 < result["fwhm"] < 5
+
+
+def test_count_stars_on_dark_sky():
+    assert AutoFocusLib().count_stars(_dark_sky(1.5)) >= 20
+
+
+def test_autofocus_on_dark_sky_finds_best_position(run_focus):
+    scope = FakeScope(dark=True)
+    run_focus(scope)
+    assert abs(scope.moves[-1] - BEST) <= 50, (scope.moves, telescope_state.last_focus)

@@ -10,7 +10,6 @@ from ws.websocket_manager import ws_manager
 from models.state import telescope_state
 
 from abc import ABC, abstractmethod
-from numpy import uint8
 from services.focuser import AutoFocusLib
 from models.constants import AUTOMATE_STEP
 
@@ -146,7 +145,6 @@ class BasicAutomate(threading.Thread, ABC):
                 image = self.telescope_interface.camera_capture(CONFIG['global'].get("focuser_exposition", 4))
                 if image is None:
                     logger.error("[Focuser] - Error capturing image")
-                image.data = (image.data / 255).astype(uint8)
                 stars = self.autofocus.count_stars(image.data)
                 logger.info(f"[Focuser] - Found {stars} stars in the image")
                 ra = (ra+2) % 24
@@ -171,7 +169,9 @@ class BasicAutomate(threading.Thread, ABC):
                 logger.info(f"[Focuser] - Taking picture {i}")
                 try:
                     fit = self.telescope_interface.capture_to_fit(CONFIG['global'].get('focuser_exposition',4),0,0,f"{position}","",Path(CONFIG['global'].get("fits_storage_dir")).resolve(),100)
-                    image = (FitsImageManager.quick_process(fit).data/255).astype(uint8)
+                    # Image d'origine : la conversion en 8 bits (/255) effaçait les étoiles
+                    # faibles d'un ciel sombre (fond ~5 ADU sur le simulateur).
+                    image = FitsImageManager.quick_process(fit).data
                 except Exception as e:
                     logger.error(f"[FOCUS] - Error capturing image {e}")
                     continue

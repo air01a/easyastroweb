@@ -5,6 +5,7 @@ from typing import List, Tuple, Optional, Dict, Any
 from scipy.optimize import curve_fit
 from photutils.detection import DAOStarFinder
 from photutils.psf import fit_fwhm
+from astropy.stats import sigma_clipped_stats
 from models.state import telescope_state
 from utils.logger import logger
 from models.constants import AUTOMATE_STEP
@@ -56,8 +57,8 @@ class AutoFocusLib:
             Dictionary containing the analysis results
         """ 
         # Convert to grayscale if necessary
-        if len(image.shape) == 3:
-            image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        if len(image.shape) == 3:  # couleur (H, W, C) : moyenne des canaux, quel que soit le type
+            image = np.asarray(image, dtype=np.float32).mean(axis=2)
         
         # Detect stars and compute FWHM
         fwhm, num_stars = self._calculate_image_fwhm_detailed(image)
@@ -90,18 +91,28 @@ class AutoFocusLib:
         Returns:
             Number of detected stars
         """
-        if len(image.shape) == 3:
-            image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        if len(image.shape) == 3:  # couleur (H, W, C) : moyenne des canaux, quel que soit le type
+            image = np.asarray(image, dtype=np.float32).mean(axis=2)
         
-        mean_bg = np.median(image)
-        std_bg = np.std(image)
-        
+        image = np.asarray(image, dtype=np.float32)
+        median_bg, std_bg = self._background(image)
         daofind = DAOStarFinder(threshold=self.star_detection_threshold * std_bg, fwhm=6.0, n_brightest=self.max_stars)
-        sources = daofind(image - mean_bg)
+        sources = daofind(image - median_bg)
         
         return len(sources) if sources is not None else 0   
     
     
+    @staticmethod
+    def _background(image: np.ndarray) -> Tuple[float, float]:
+        """Niveau et bruit du fond, sans les étoiles.
+
+        L'écart-type de l'image entière est dominé par les étoiles brillantes : sur
+        le simulateur INDI, 156 ADU contre 2,9 pour le fond, soit un seuil de
+        détection 54 fois trop haut (0 étoile au lieu de 50).
+        """
+        _, median, std = sigma_clipped_stats(image, sigma=3.0, maxiters=5)
+        return float(median), max(float(std), 1e-6)
+
     def _calculate_image_fwhm_detailed(self, image: np.ndarray) -> Tuple[Optional[float], int]:
         """
         Calculates the average FWHM of an image with detailed information
@@ -113,9 +124,8 @@ class AutoFocusLib:
             Tuple (average FWHM, number of stars detected)
         """
         try:
-            # Background estimation
-            mean_bg = np.median(image)
-            std_bg = np.std(image)
+            image = np.asarray(image, dtype=np.float32)
+            median_bg, std_bg = self._background(image)
             
             # Stars detection with DAOStarFinder
             daofind = DAOStarFinder(
@@ -124,14 +134,14 @@ class AutoFocusLib:
                 n_brightest=self.max_stars
             )
             
-            sources = daofind(image - mean_bg)
+            sources = daofind(image - median_bg)
             
             if sources is None or len(sources) < self.min_stars:
                 return None, 0
             
             # FWHM calculation for all stars
             xypos = list(zip(sources['xcentroid'], sources['ycentroid']))
-            fwhm_values = fit_fwhm(image, xypos=xypos, fit_shape=(5, 5), fwhm=2)
+            fwhm_values = fit_fwhm(image - median_bg, xypos=xypos, fit_shape=(5, 5), fwhm=2)
 
             # outliers filters
             q1, q3 = np.percentile(fwhm_values, [25, 75])
