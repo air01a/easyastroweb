@@ -373,26 +373,17 @@ class ImageStacker:
     def _align_image(self, image: np.ndarray, reference: np.ndarray) -> Optional[np.ndarray]:
         """Align an image to the reference using astroalign."""
         try:
-            # For color images, use the luminance channel for alignment
+            # Couleur : une seule transformation, calculée sur la luminance, appliquée aux
+            # trois canaux. Calculée canal par canal, elle s'accrochait aux pixels chauds
+            # fixes du rouge et du bleu (translation 0 mesurée sur les poses Vespera) :
+            # seul le vert suivait les étoiles.
             if len(image.shape) == 3 and len(reference.shape) == 3:
-                # Convert to luminance (weighted average of RGB channels)
-                image_gray = self._to_luminance(image)
-                ref_gray = self._to_luminance(reference)
-                
-                # Calculate transformation on grayscale images
-                aligned_gray, footprint = aa.register(image_gray, ref_gray)
-                
-                # For color images, we directly use aa.register on each channel
-                # since aa.apply_transform can be complex depending on version
-                aligned_image = np.zeros_like(image)
+                transform, _ = aa.find_transform(self._to_luminance(image), self._to_luminance(reference))
+                aligned_image = np.empty_like(image)
                 for channel in range(image.shape[2]):
-                    try:
-                        aligned_channel, _ = aa.register(image[:, :, channel], reference[:, :, channel])
-                        aligned_image[:, :, channel] = aligned_channel
-                    except:
-                        # Fallback: use alignment calculated on luminance
-                        aligned_image[:, :, channel] = aligned_gray
-                
+                    aligned_image[:, :, channel], _ = aa.apply_transform(
+                        transform, image[:, :, channel], reference[:, :, channel]
+                    )
                 return aligned_image
             
             elif len(image.shape) == 2 and len(reference.shape) == 2:
