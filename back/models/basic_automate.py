@@ -202,8 +202,8 @@ class BasicAutomate(threading.Thread, ABC):
             return self.autofocus.calculate_best_focus(measurements)
 
         self._focus_phase("search")
-        bracket = bracket_focus(self.autofocus.mean_by_position(measurements), self._search_fwhm,
-                                direction, 2 * focuser_range, limits)
+        points, noise = self.autofocus.summarize_sweep(measurements)
+        bracket = bracket_focus(points, self._search_fwhm, direction, 2 * focuser_range, limits, noise)
         final = None
         if bracket:
             self._focus_phase("refine")
@@ -229,7 +229,12 @@ class BasicAutomate(threading.Thread, ABC):
             best, _, _ = self.autofocus.calculate_best_focus(measurements, publish=False, window=REFINE_WINDOW)
             curve = self.autofocus.mean_by_position(measurements)
             if best is None or min(curve, key=curve.get) in (min(curve), max(curve)):
-                break
+                if final:
+                    break
+                # Bruit trop fort pour cette largeur : on élargit au lieu d'abandonner.
+                margin = (high - low) // 2
+                low, high = max(low - margin, limits[0]), min(high + margin, limits[1])
+                continue
             final = measurements
             if step <= focuser_step or not self.autofocus.worth_refining(measurements, 2 * step):
                 break

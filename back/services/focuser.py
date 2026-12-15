@@ -207,6 +207,19 @@ class AutoFocusLib:
         half = len(fwhm) // 2
         return 'lower' if fwhm[:half].mean() < fwhm[-half:].mean() else 'higher'
 
+    @staticmethod
+    def summarize_sweep(measurements: List[Dict[str, Any]]) -> Tuple[Dict[int, float], float]:
+        """Balayage qui n'encadre pas le foyer, réduit à un point moyen, et bruit d'une pose.
+
+        Point par point, le bruit d'un balayage étroit peut passer pour un encadrement.
+        """
+        valid = [m for m in measurements if m['valid']]
+        x = np.array([m['focus_position'] for m in valid], dtype=float)
+        y = np.array([m['fwhm'] for m in valid], dtype=float)
+        center = x.mean()
+        noise = np.std(y - np.polyval(np.polyfit(x - center, y, 1), x - center), ddof=2) if len(valid) > 3 else 0.0
+        return {int(round(center)): float(y.mean())}, float(noise)
+
     def worth_refining(self, measurements: List[Dict[str, Any]], half_width: float) -> bool:
         """Un balayage resserré à ±half_width montrerait-il encore une courbe, ou seulement du bruit ?
 

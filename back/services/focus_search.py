@@ -9,6 +9,7 @@ from typing import Callable, Dict, Optional, Tuple
 # FWHM au-dessus de la meilleure pour conclure que le foyer est dépassé. Bruit mesuré sur le
 # simulateur : 4,3 % par pose ; à 10 % de marge, jusqu'à 32 % d'échecs simulés, 0 sur 600 à 25 %.
 WORSE_MARGIN = 0.25
+NOISE_MARGIN = 4  # en écarts-types d'une pose
 
 
 def focus_limits(start: int, max_position: Optional[int], max_travel: Optional[int]) -> Optional[Tuple[int, int]]:
@@ -25,12 +26,14 @@ def bracket_focus(
     direction: str,
     first_step: int,
     limits: Tuple[int, int],
+    noise: float = 0.0,
 ) -> Optional[Tuple[int, int]]:
     """Encadre la meilleure position, ou None si elle est au bord de la course.
 
     points : FWHM déjà mesurées par position, complété au fil de la recherche.
     measure : mesure une position ; None si aucune étoile (vu comme très flou).
     direction : 'lower' ou 'higher', sens à explorer en premier.
+    noise : écart-type d'une pose (px) ; la remontée doit le dépasser nettement.
     """
     low, high = limits
 
@@ -39,7 +42,7 @@ def bracket_focus(
 
     def worse(sign: int) -> list:
         center = best()
-        threshold = points[center] * (1 + WORSE_MARGIN)
+        threshold = points[center] + max(points[center] * WORSE_MARGIN, NOISE_MARGIN * noise)
         return [p for p, fwhm in points.items() if (p - center) * sign > 0 and fwhm > threshold]
 
     def walk(sign: int) -> None:

@@ -376,3 +376,25 @@ def test_refinement_stops_when_noise_hides_the_curve():
 def test_refinement_continues_on_a_wide_clean_curve():
     sweep = _measures(15461, 4281, [6.21, 4.55, 3.22, 2.24, 1.60, 1.44, 1.63, 2.32, 3.30])
     assert AutoFocusLib().worth_refining(sweep, 8562)
+
+
+@pytest.mark.parametrize("start", [37750, 36700, 54500])
+def test_noisy_focus_is_found_even_when_starting_on_it(run_focus, start):
+    # Session réelle : ~0,5 px au foyer, 2,8 px à 17 500 pas, dispersion ~0,12 px par pose.
+    # Parti du foyer, le bruit du premier balayage passait pour un encadrement (échec).
+    errors = []
+    for seed in range(60):
+        rng = np.random.default_rng(seed)
+        automate = fa_module.FocuserAutomate(FakeScope(start=start, max_position=100000))
+
+        def measure(position, images):
+            fwhm = 0.5 * np.sqrt(1 + ((position - 36700) / 3160) ** 2)
+            results = [{"focus_position": position, "fwhm": max(float(fwhm + rng.normal(0, 0.12)), 0.1),
+                        "num_stars": 10, "valid": True} for _ in range(images)]
+            automate.autofocus.measurements.extend(results)
+            return results
+
+        automate._measure_focus = measure
+        best, _, _ = automate._find_best_focus(start)
+        errors.append(np.inf if best is None else abs(best - 36700))
+    assert sum(e > 1500 for e in errors) <= 2, sorted(errors)[-10:]
