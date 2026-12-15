@@ -14,6 +14,9 @@ from ws.websocket_manager import ws_manager
 from models.basic_automate import BasicAutomate
 
 
+MAX_CONSECUTIVE_FAILURES = 3
+
+
 class DarkManager(BasicAutomate):
     def __init__(self, telescope_interface, camera: str, plan: list[DarkLibraryProcessType]):
         super().__init__(telescope_interface, name="DARKMANAGER")
@@ -115,7 +118,8 @@ class DarkManager(BasicAutomate):
                 self.telescope_interface.set_camera_gain(obs.gain)
             except Exception as e:
                 logger.error("[DARKMANAGER] Error setting gain")
-            dark = None    
+            total = None  # somme des poses, en float64 pour ne rien perdre
+            failures = 0
             self.set_status("CAPTURING")
 
             while captures_done < obs.count:
@@ -126,12 +130,18 @@ class DarkManager(BasicAutomate):
 
                 logger.info(f"[DARKMANAGER] Capture {captures_done+1}/{obs.count} for expo {obs.exposition}")
                 image = self.telescope_interface.camera_capture(expo=obs.exposition, light=False)
-                if dark:
-                    dark.data += image.data.astype(np.float64) / obs.count
+                if image is None:
+                    # Pose manquée : reprise, mais pas comptée (elle fausserait la moyenne).
+                    failures += 1
+                    logger.error(f"[DARKMANAGER] Capture failed ({failures}/{MAX_CONSECUTIVE_FAILURES})")
+                    if failures >= MAX_CONSECUTIVE_FAILURES:
+                        break
+                    continue
+                failures = 0
+                if total is None:
+                    total = image.data.astype(np.float64)
                 else:
-                    dark = image
-                    dark.data = dark.data.astype(np.float64)
-                    dark.data /= obs.count
+                    total += image.data
                 
                 captures_done += 1
                 ws_manager.broadcast_sync(ws_manager.format_message("DARKMANAGER","NEWIMAGE"))
@@ -141,11 +151,15 @@ class DarkManager(BasicAutomate):
             if self._stop_requested:
                 logger.info("[DARKMANAGER] Stop requested during capture.")
                 break
-            
+            if captures_done < obs.count:
+                logger.error(f"[DARKMANAGER] Camera failing, dark {obs.exposition}s not saved ({captures_done}/{obs.count})")
+                continue
 
+            # Dark maître : moyenne de toutes les poses (auparavant, seule la dernière était enregistrée).
+            master = np.rint(total / captures_done)
             now = time.strftime('%Y-%m-%dT%H.%M.%S')
             filename = self.fit_path / Path(f"dark_{obs.exposition}_{obs.gain}_{obs.temperature}.fits")
-            FitsImageManager.save_fits_from_array(image.data, filename, self.telescope_interface.get_fit_header(obs.exposition, obs.gain))
+            FitsImageManager.save_fits_from_array(master, filename, self.telescope_interface.get_fit_header(obs.exposition, obs.gain))
             ws_manager.broadcast_sync(ws_manager.format_message("DARKMANAGER","NEWIMAGE"))
 
             self.add_to_config(obs, now, f"{filename.resolve()}")
