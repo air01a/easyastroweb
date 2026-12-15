@@ -49,6 +49,9 @@
         "observationTime":"Date & heure d’observation"
     },
     "catalog": {
+        "title": "Que photographier cette nuit ?",
+        "shown_one": "{{count}} objet affiché sur {{total}}",
+        "shown_other": "{{count}} objets affichés sur {{total}}",
         "illumination": "Illumination",
         "emission_nebula":"Nébuleuse en émission",
         "reflection_nebula":"Nébuleuse par réflexion",

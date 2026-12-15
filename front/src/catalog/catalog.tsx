@@ -1,6 +1,7 @@
 "use client";
 import AstronomyObjectList from "../../design-system/box/objectbox";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import CatalogFilters from "../../components/filters/catalogfilters";
 import { filterCatalog } from "../../lib/astro/catalog/catalog";
 import { useCatalogStore } from "../../store/store";
@@ -18,6 +19,7 @@ interface FilterInteface {
 }
 
 export default function CatalogPage() {
+    const { t } = useTranslation();
     const [selectedDSO, setSelectedDSO] = useState<CatalogItem | null>(null);
 
     const { catalog, setSelected } = useCatalogStore()
@@ -68,7 +70,10 @@ export default function CatalogPage() {
 
     return (
         <div>
-            <h1>Catalog</h1>
+            <header className="py-4 text-center">
+                <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{t("catalog.title")}</h1>
+                <p className="mt-1 text-sm text-slate-400">{t("catalog.shown", { count: localCatalog.length, total: catalog.length })}</p>
+            </header>
             <CatalogFilters filters={filters} setFilters={setFilters} />
             { localCatalog   && (
                 <AstronomyObjectList onClick={onSelect} objects={localCatalog} onToggle={onToggle} />

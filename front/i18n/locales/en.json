@@ -204,6 +204,9 @@
         "observationTime": "Observation date & time"
     },
     "catalog": {
+        "title": "What to shoot tonight?",
+        "shown_one": "{{count}} object shown out of {{total}}",
+        "shown_other": "{{count}} objects shown out of {{total}}",
         "illumination": "Illumination",
         "emission_nebula": "Emission nebula",
         "reflection_nebula": "Reflection nebula",
