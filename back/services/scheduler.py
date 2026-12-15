@@ -14,7 +14,7 @@ from ws.websocket_manager import ws_manager
 from services.history_manager import HistoryManager
 from models.basic_automate import BasicAutomate
 from numpy import uint16
-from imageprocessing.stacker.fitsstacker_python import ImageStacker
+from imageprocessing.stacker.fitsstacker_seiza import create_stacker
 from models.constants import AUTOMATE_STEP
 
 
@@ -159,7 +159,7 @@ class Scheduler(BasicAutomate):
             directory = self.fit_path / Path(f"{time.strftime('%Y-%m-%d')}-{obs.object.replace(' ', '_')}")
             directory.mkdir(exist_ok=True)
 
-            self.stacker = ImageStacker(sigma_threshold=3.0, max_history=5, dark=dark, target_width=CONFIG['global'].get("live_stacking_image_size", 800))
+            self.stacker = create_stacker(dark=dark)  # python ou seiza, selon la configuration
             self.stacker.start_live_stacking()
 
             stacked_directory = directory / Path("stacked")

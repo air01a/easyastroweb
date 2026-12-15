@@ -26,6 +26,7 @@ FILTER_TIMEOUT = 60.0
 COMMAND_TIMEOUT = 15.0
 # Délai ajouté à la pose pour la lecture et le transfert de l'image.
 DOWNLOAD_MARGIN = 120.0
+GAIN_PROPERTY_TIMEOUT = 2.0  # caméra sans gain réglable : attente maximale avant d'abandonner
 
 # DriveRates ASCOM (0 sidéral, 1 lunaire, 2 solaire, 3 King) → TELESCOPE_TRACK_MODE.
 TRACK_MODES = {0: "TRACK_SIDEREAL", 1: "TRACK_LUNAR", 2: "TRACK_SOLAR", 3: "TRACK_SIDEREAL"}
@@ -342,6 +343,11 @@ class IndiTelescope(TelescopeInterface):
     def set_camera_gain(self, gain: int):
         if not self._require(self.camera, "Caméra"):
             return False
+        # Juste après la connexion, le pilote déclare ses propriétés en plusieurs messages.
+        self.client.wait_for(
+            lambda: any(self.client._props.get(self.camera, {}).get(n) for n in ("CCD_GAIN", "CCD_CONTROLS")),
+            GAIN_PROPERTY_TIMEOUT,
+        )
         if self.client.get_property(self.camera, "CCD_GAIN") is not None:
             name, element = "CCD_GAIN", "GAIN"
         else:
