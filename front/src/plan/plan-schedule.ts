@@ -105,13 +105,17 @@ export function moveTarget(targets: PlanTarget[], slots: Slot[], position: numbe
   return absorbShift(moved, position, delay - targets[position].delay);
 }
 
-/** Ajuste le nombre d'images de la dernière série pour finir au plus près de l'heure voulue. */
-export function resizeTarget(targets: PlanTarget[], slots: Slot[], position: number, end: number): PlanTarget[] {
+/** Ajuste le nombre d'images d'une série pour qu'elle finisse au plus près de l'heure voulue. */
+export function resizeCapture(targets: PlanTarget[], slots: Slot[], position: number, series: number, end: number): PlanTarget[] {
   const target = targets[position];
-  const last = target.captures[target.captures.length - 1];
-  if (!last || !(last.exposureTime > 0)) return targets;
-  const others = targetSeconds(target) - captureSeconds(last);
-  const imageCount = Math.max(1, Math.round(((end - slots[position].start) * 3600 - others) / last.exposureTime));
-  const resized = { ...target, captures: [...target.captures.slice(0, -1), { ...last, imageCount }] };
-  return absorbShift(targets.map((t, i) => (i === position ? resized : t)), position, targetSeconds(resized) - targetSeconds(target));
+  const capture = target.captures[series];
+  if (!capture || !(capture.exposureTime > 0)) return targets;
+  const seconds = (end - captureEnd(target, slots[position], series - 1)) * 3600;
+  const resized = { ...capture, imageCount: Math.max(1, Math.round(seconds / capture.exposureTime)) };
+  const updated = { ...target, captures: target.captures.map((c, i) => (i === series ? resized : c)) };
+  return absorbShift(targets.map((t, i) => (i === position ? updated : t)), position, captureSeconds(resized) - captureSeconds(capture));
 }
+
+/** Heure de fin d'une série (-1 : début de l'objet). */
+export const captureEnd = (target: PlanTarget, slot: Slot, series: number) =>
+  slot.start + target.captures.slice(0, series + 1).reduce((sum, c) => sum + captureSeconds(c), 0) / 3600;
