@@ -9,15 +9,16 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSo
 import { useCatalogStore, useObserverStore } from "../../store/store";
 import { dateToNumber } from "../../lib/astro/astro-utils";
 import { apiService } from "../../api/api";
-import type { DarkLibraryType } from "../../types/api.type";
+import type { DarkLibraryType, SavedPlan } from "../../types/api.type";
 import type { ImageConfig } from "../../components/plan/plan.type";
 import Button from "../../design-system/buttons/main";
 import Card from "../../design-system/box/card";
 import DarkInfoPanel from "../../components/dark/dark-warning";
 import History from "../../components/history/history";
 import NightTimeline from "../../components/plan/night-timeline";
+import SavedPlans from "../../components/plan/saved-plans";
 import TargetCard from "../../components/plan/target-card";
-import { buildPlan, computeSchedule, formatDuration, formatHour, mergeTargets, targetSeconds, toNightHour } from "./plan-schedule";
+import { buildPlan, computeSchedule, formatDuration, formatHour, fromSavedPlan, mergeTargets, targetSeconds, toNightHour, toSavedPlan } from "./plan-schedule";
 import type { PlanTarget } from "./plan-schedule";
 
 const DRAFT_KEY = "plan-draft"; // brouillon conservé en quittant la page (retour au catalogue)
@@ -38,7 +39,7 @@ const uniqueSorted = (values: number[]) => Array.from(new Set(values)).sort((a, 
 export default function PlanPage({ refresh }: { refresh: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { catalog, setSelected } = useCatalogStore();
+  const { catalog, setSelected, updateCatalog } = useCatalogStore();
   const { sunRise, sunSet, camera, filterWheel } = useObserverStore();
   const [targets, setTargets] = useState<PlanTarget[]>(loadDraft);
   // null : automatique (crépuscule, ou maintenant si la nuit a déjà commencé)
@@ -120,6 +121,19 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
     ));
   };
 
+  const loadPlan = (plan: SavedPlan) => {
+    const { targets: loaded, missingTargets, missingFilters } = fromSavedPlan(plan, catalog, filters);
+    const selected = new Set(loaded.map((target) => target.index));
+    setTargets(loaded); // avant la sélection : la fusion avec le catalogue garde alors l'ordre du plan
+    updateCatalog(catalog.map((item) => ({ ...item, isSelected: selected.has(item.index) })));
+    setChosenStart(plan.start);
+    const warnings = [
+      missingTargets.length > 0 && t("plan.missingTargets", { names: missingTargets.join(", ") }),
+      missingFilters.length > 0 && t("plan.missingFilters", { names: missingFilters.join(", "), replacement: filters[0] }),
+    ].filter(Boolean);
+    if (warnings.length) Swal.fire({ title: t("plan.loadedWithChanges"), text: warnings.join(" "), icon: "warning" });
+  };
+
   const run = async () => {
     if (isSending) return;
     if (overrun) {
@@ -147,6 +161,7 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
 
   return (
     <div className="space-y-4">
+      <SavedPlans current={visible.length ? toSavedPlan("", chosenStart, visible, items) : null} invalid={invalid} onLoad={loadPlan} />
       {visible.length === 0 ? (
         <Card className="text-center">
           <p className="mb-4 text-slate-300">{t("plan.noTarget")}</p>

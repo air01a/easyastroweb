@@ -66,3 +66,6 @@ test.wcs
 pyvenv.cfg
 # catalogues téléchargés par starplot
 starplot-data/
+
+# plans enregistrés par l'utilisateur
+config/saved_plans.*

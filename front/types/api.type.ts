@@ -45,6 +45,16 @@ export interface PlanHistory {
 
 export type PlansHistory = PlanHistory[];
 
+export interface SavedPlan {
+  name: string;
+  start: number | null; // null : départ automatique
+  targets: {
+    name: string;
+    delay: number;
+    captures: { imageCount: number; exposureTime: number; filter: string; focus: boolean; gain: number }[];
+  }[];
+}
+
 export interface ImageSettings {
   stretch: number;
   black_point: number;

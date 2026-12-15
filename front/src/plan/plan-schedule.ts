@@ -1,6 +1,6 @@
 import { AltitudeGraphStep } from "../../lib/astro/astro-utils";
 import type { AltitudeGraphType } from "../../lib/astro/astro-utils.type";
-import type { PlanType } from "../../types/api.type";
+import type { PlanType, SavedPlan } from "../../types/api.type";
 import type { CatalogItem } from "../../lib/astro/catalog/catalog.type";
 import type { ImageConfig } from "../../components/plan/plan.type";
 
@@ -119,3 +119,44 @@ export function resizeCapture(targets: PlanTarget[], slots: Slot[], position: nu
 /** Heure de fin d'une série (-1 : début de l'objet). */
 export const captureEnd = (target: PlanTarget, slot: Slot, series: number) =>
   slot.start + target.captures.slice(0, series + 1).reduce((sum, c) => sum + captureSeconds(c), 0) / 3600;
+
+export const toSavedPlan = (name: string, start: number | null, targets: PlanTarget[], items: Map<number, CatalogItem>): SavedPlan => ({
+  name,
+  start,
+  targets: targets.map((target) => ({
+    name: items.get(target.index)!.name,
+    delay: target.delay,
+    captures: target.captures.map(({ imageCount, exposureTime, filter, focus, gain }) => ({ imageCount, exposureTime, filter, focus, gain })),
+  })),
+});
+
+/** Retrouve les objets par leur nom ; signale ceux qui manquent et remplace les filtres absents de la roue. */
+export function fromSavedPlan(plan: SavedPlan, catalog: CatalogItem[], filters: string[]) {
+  const byName = new Map(catalog.map((item) => [item.name, item.index]));
+  const missingTargets: string[] = [];
+  const missingFilters = new Set<string>();
+  let id = 1;
+  const targets = plan.targets.flatMap((target): PlanTarget[] => {
+    const index = byName.get(target.name);
+    if (index === undefined) {
+      missingTargets.push(target.name);
+      return [];
+    }
+    const captures = target.captures.map((capture) => {
+      const known = filters.includes(capture.filter);
+      if (!known) missingFilters.add(capture.filter);
+      return { ...capture, id: id++, filter: known ? capture.filter : filters[0] };
+    });
+    return [{ index, delay: target.delay, captures }];
+  });
+  return { targets, missingTargets, missingFilters: [...missingFilters] };
+}
+
+/** Même contenu, quel que soit le nom. */
+export const samePlan = (a: SavedPlan, b: SavedPlan) => {
+  const content = (plan: SavedPlan) => JSON.stringify([
+    plan.start,
+    plan.targets.map((t) => [t.name, t.delay, t.captures.map((c) => [c.imageCount, c.exposureTime, c.filter, c.focus, c.gain])]),
+  ]);
+  return content(a) === content(b);
+};

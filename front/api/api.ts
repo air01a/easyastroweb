@@ -1,5 +1,5 @@
 // services/api.ts
-import type { PlanType, DarkLibraryType, DarkLibraryProcessType, PlansHistory, ImageSettings, FhwmType, FwhmResults, DriverConfig, DriverTestResult, IndiDevices} from "../types/api.type";
+import type { PlanType, SavedPlan, DarkLibraryType, DarkLibraryProcessType, PlansHistory, ImageSettings, FhwmType, FwhmResults, DriverConfig, DriverTestResult, IndiDevices} from "../types/api.type";
 import type { ConfigItems } from "../store/config.type";
 import type {Field} from '../types/dynamicform.type'
 
@@ -316,6 +316,19 @@ export class ApiService {
     return this.request<PlansHistory>(`/observation/history`, {
       method: 'GET',
     });
+  }
+
+  async getSavedPlans(): Promise<SavedPlan[]> {
+    return this.request<SavedPlan[]>('/plans', { method: 'GET' });
+  }
+
+  /** Ajoute le plan, ou remplace celui du même nom. */
+  async savePlan(plan: SavedPlan): Promise<SavedPlan[]> {
+    return this.request<SavedPlan[]>('/plans', { method: 'PUT', body: JSON.stringify(plan) });
+  }
+
+  async deleteSavedPlan(name: string): Promise<SavedPlan[]> {
+    return this.request<SavedPlan[]>(`/plans?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
   }
 
   async getDarkForCamera(camera: string): Promise<DarkLibraryType[]> {
