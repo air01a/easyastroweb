@@ -154,6 +154,8 @@ async def save_telescope_config(filepath: Path, telescope_config: List[Dict[str,
         if not found:
             current_config.append(telescope_config)
         await write_json(filepath, current_config)
+        if CONFIG[type].get("id") == telescope_config["id"]:
+            CONFIG[type] = telescope_config  # élément sélectionné : la modification s'applique aussitôt
     except Exception as e:
         return (False, str(e))
     #await set_default_telescope_config(telescope_config[0]["id"],type, filepath)
