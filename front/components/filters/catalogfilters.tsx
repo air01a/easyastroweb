@@ -11,7 +11,11 @@ type ObjectType =
   | 'globular_cluster'
   | 'open_cluster'
   | 'planetary_nebula'
-  | 'dark_nebula';
+  | 'dark_nebula'
+  | 'emission_nebula'
+  | 'reflection_nebula'
+  | 'supernova_remnant'
+  | 'double_star';
 
 const objectTypes: ObjectType[] = [
   'all',
@@ -22,6 +26,10 @@ const objectTypes: ObjectType[] = [
   'open_cluster',
   'planetary_nebula',
   'dark_nebula',
+  'emission_nebula',
+  'reflection_nebula',
+  'supernova_remnant',
+  'double_star',
 ];
 
 
