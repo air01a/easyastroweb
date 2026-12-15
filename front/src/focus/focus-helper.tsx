@@ -8,7 +8,7 @@ import FocusSlider from "../../components/focus/focus-sliders"
 import LoadingIndicator from "../../design-system/messages/loadingmessage";
 import { useConfigStore, useObserverStore } from "../../store/store";
 import ServiceUnavailable from "../../design-system/messages/service-unavailable"
-import type  { FwhmResults,  FhwmType } from "../../types/api.type";
+import type  { FwhmPoint, FwhmResults,  FhwmType } from "../../types/api.type";
 import Button from "../../design-system/buttons/main";
 import { useWebSocketStore } from "../../store/store";
 import FwhmChart from "../../components/focus/focus-graph";
@@ -25,6 +25,7 @@ export default function FocusHelper() {
   const [fwhm, setFwhm] = useState<FhwmType>(null);
   const [fwhmLoading, setFwhmLoading] = useState<boolean>(false);
   const [fwhmResults, setFwhmResults] = useState<FwhmResults|null>()
+  const [autofocusMeasure, setAutofocusMeasure] = useState<FwhmPoint | null>(null);
   const [isAutofocusRunning, setIsAutoFocusRunning] = useState<boolean>(false);
   const connect = useWebSocketStore((state) => state.connect);
   const isWebSocketConnected = useWebSocketStore((state) => state.isConnected);
@@ -53,6 +54,8 @@ export default function FocusHelper() {
             const results = await apiService.getFocus();
 
             setFwhmResults(results);
+            const measures = results?.[0] ?? [];
+            if (measures.length) showAutofocusImage(measures[measures.length - 1]);
             // Terminé : meilleure position trouvée, ou échec signalé (best_position null)
             if (results && results[1] && "best_position" in results[1]) {
               setBinning();
@@ -74,6 +77,22 @@ export default function FocusHelper() {
   }
 
 
+  const showImage = (blob: Blob) => {
+    const newImageUrl = URL.createObjectURL(blob);
+    setImage1((previous) => {
+      if (previous) URL.revokeObjectURL(previous);
+      return newImageUrl;
+    });
+  };
+
+  // Pose que l'autofocus vient de mesurer : relue telle quelle, sans nouvelle capture.
+  const showAutofocusImage = async (measure: FwhmPoint) => {
+    const res = await fetch(`${apiService.getBaseUrl()}/observation/last_image?t=${Date.now()}`);
+    if (!res.ok) return;
+    showImage(await res.blob());
+    setAutofocusMeasure(measure);
+  };
+
   const fetchImages = async () => {
     const baseUrl = apiService.getBaseUrl();
     const timestamp = Date.now();
@@ -88,8 +107,8 @@ export default function FocusHelper() {
     })
       .then((res) => res.blob())
       .then((blob) => {
-        const newImageUrl = URL.createObjectURL(blob);
-        setImage1(newImageUrl);
+        showImage(blob);
+        setAutofocusMeasure(null);
         setIsLoading(false);
         loadFwhm();
         if (loopEnabledRef.current) fetchImages();
@@ -144,7 +163,16 @@ export default function FocusHelper() {
     <div className="flex flex-col items-center justify-center p-4 space-y-6">
 
       {/* IMAGES EN COURS */}
-      <div className="flex flex-wrap gap-6 h-[40%]">
+      <div className="relative flex flex-wrap gap-6 h-[40%]">
+        {image1 && autofocusMeasure && (
+          <div className="absolute top-2 left-2 z-10 rounded-md bg-black/70 px-2 py-1 text-xs font-mono text-slate-200 pointer-events-none">
+            {t("focuser.position")} {autofocusMeasure.focus_position.toLocaleString()}
+            {" · "}
+            {autofocusMeasure.valid && autofocusMeasure.fwhm != null
+              ? `FWHM ${autofocusMeasure.fwhm.toFixed(2)} px · ${autofocusMeasure.num_stars} ${t("focuser.chart.stars")}`
+              : t("focuser.chart.noStars")}
+          </div>
+        )}
         {image1 && (
           <ImageBox
             src={image1}
