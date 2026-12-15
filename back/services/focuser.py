@@ -9,19 +9,22 @@ from astropy.stats import sigma_clipped_stats
 from models.state import telescope_state
 from utils.logger import logger
 from models.constants import AUTOMATE_STEP
+FLAT_CURVE_VARIATION = 0.10  # écart FWHM max/min sous lequel la courbe est jugée plate
+
+
 class AutoFocusLib:
     """
     Library for astronomical autofocus based on FWHM analysis
     """
     
-    def __init__(self, star_detection_threshold=3, min_stars=5, max_stars = 50,  window_size=2):
+    def __init__(self, star_detection_threshold=5, min_stars=5, max_stars = 50,  window_size=2):
         """
         Initializes the autofocus library
         """
         self.logger = logger
         
         # Paramètres par défaut
-        self.star_detection_threshold = star_detection_threshold  # Seuil de détection des étoiles
+        self.star_detection_threshold = star_detection_threshold  # en sigma du fond : à 3, 50 fausses étoiles dans du bruit pur, 0 à 5
         self.min_stars = min_stars  # Nombre minimum d'étoiles requises
         self.max_stars = max_stars  # Nombre maximum d'étoiles à analyser
         self.window_size=window_size
@@ -194,7 +197,7 @@ class AutoFocusLib:
                 'total_measurements': len(self.measurements),
                 'valid_measurements': len(valid_measurements)
             }
-            telescope_state.last_focus[1] = {'best_position': None, **details}
+            telescope_state.last_focus[1] = {'best_position': None, 'reason': 'not_enough_valid', **details}
             return None, None, details
         
         # Data extraction
@@ -210,6 +213,29 @@ class AutoFocusLib:
         unique_x, inverse, counts = np.unique(x_sorted, return_inverse=True, return_counts=True)
         sum_y = np.bincount(inverse, weights=y_sorted)
         mean_y = sum_y / counts
+
+        # Courbe plate : le point focal est hors de la plage balayée, tout ajustement
+        # donnerait une position sans signification (simulateur : 1,96 -> 2,08 px).
+        variation = (np.max(mean_y) - np.min(mean_y)) / np.min(mean_y)
+        if variation < FLAT_CURVE_VARIATION:
+            half = len(mean_y) // 2
+            low, high = np.mean(mean_y[:half]), np.mean(mean_y[-half:])
+            direction = 'lower' if low < high else 'higher'
+            self.logger.error(f"Courbe plate ({variation:.0%}) : point focal probablement vers les positions {direction}")
+            details = {
+                'error': 'Courbe plate : point focal hors de la plage balayée',
+                'reason': 'flat_curve',
+                'direction': direction,
+                'variation': float(variation),
+                'total_measurements': len(self.measurements),
+                'valid_measurements': len(valid_measurements),
+                'fwhm_min': float(np.min(fwhm_values)),
+                'fwhm_max': float(np.max(fwhm_values)),
+                'position_min': int(np.min(positions)),
+                'position_max': int(np.max(positions)),
+            }
+            telescope_state.last_focus[1] = {'best_position': None, **details}
+            return None, None, details
 
         min_idx = np.argmin(mean_y)
         start_idx = max(min_idx - self.window_size, 0)

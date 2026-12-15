@@ -165,7 +165,9 @@
             "position":"Position du focuser",
             "fwhm":"FWHM (px)",
             "failedHint":"Aucune courbe n'a pu être ajustée : {{valid}} mesure(s) valide(s) sur {{total}}. Vérifiez que des étoiles sont visibles (pointage, exposition, nuages) et que la plage de mise au point encadre le point focal.",
-            "best":"Meilleur focus"
+            "best":"Meilleur focus",
+            "flatHint_lower":"Courbe plate : la FWHM ne varie que de {{variation}} % entre {{from}} et {{to}}, le point focal est hors de cette plage. Il est probablement en dessous de {{from}} : rapprochez le focuser dans ce sens ou élargissez la plage de mise au point.",
+            "flatHint_higher":"Courbe plate : la FWHM ne varie que de {{variation}} % entre {{from}} et {{to}}, le point focal est hors de cette plage. Il est probablement au-dessus de {{to}} : rapprochez le focuser dans ce sens ou élargissez la plage de mise au point."
         }
     },
     "global": {

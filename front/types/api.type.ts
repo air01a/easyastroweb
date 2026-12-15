@@ -71,6 +71,9 @@ export interface AutofocusFit {
 export interface AutofocusResult {
   best_position?: number | null;
   error?: string;
+  reason?: "not_enough_valid" | "flat_curve";
+  direction?: "lower" | "higher";
+  variation?: number;
   total_measurements?: number;
   valid_measurements?: number;
   fwhm_min?: number;

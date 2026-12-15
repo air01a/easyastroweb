@@ -210,7 +210,13 @@ const FwhmChart: React.FC<FwhmChartProps> = ({ data, height = 360 }) => {
 
       {status === "failed" && (
         <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">
-          {t("focuser.chart.failedHint", { valid: result.valid_measurements ?? valid.length, total: result.total_measurements ?? measures.length })}
+          {result.reason === "flat_curve"
+            ? t(`focuser.chart.flatHint_${result.direction ?? "lower"}`, {
+                variation: Math.round((result.variation ?? 0) * 100),
+                from: formatInt(result.position_min ?? xLo),
+                to: formatInt(result.position_max ?? xHi),
+              })
+            : t("focuser.chart.failedHint", { valid: result.valid_measurements ?? valid.length, total: result.total_measurements ?? measures.length })}
         </div>
       )}
 

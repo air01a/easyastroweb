@@ -55,7 +55,9 @@
             "position": "Focuser position",
             "fwhm": "FWHM (px)",
             "failedHint": "No curve could be fitted: {{valid}} valid measurement(s) out of {{total}}. Check that stars are visible (pointing, exposure, clouds) and that the focus range brackets the focal point.",
-            "best": "Best focus"
+            "best": "Best focus",
+            "flatHint_lower": "Flat curve: FWHM only varies by {{variation}}% between {{from}} and {{to}}, the focal point is outside this range. It is probably below {{from}}: move the focuser that way or widen the focus range.",
+            "flatHint_higher": "Flat curve: FWHM only varies by {{variation}}% between {{from}} and {{to}}, the focal point is outside this range. It is probably above {{to}}: move the focuser that way or widen the focus range."
         }
     }
 }

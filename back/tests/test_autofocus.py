@@ -38,8 +38,9 @@ def _dark_sky(sigma, size=400, seed=0):
 class FakeScope:
     """Focuser + caméra : le flou des étoiles croît avec l'écart à BEST."""
 
-    def __init__(self, start=BEST + 100, fail_first_capture=False, blank=False, dark=False):
+    def __init__(self, start=BEST + 100, fail_first_capture=False, blank=False, dark=False, defocus_steps=60):
         self.dark = dark
+        self.defocus_steps = defocus_steps  # pas pour 1 px de flou en plus
         self.position = start
         self.moves = []
         self.fail_first_capture = fail_first_capture
@@ -60,7 +61,7 @@ class FakeScope:
         self.captures += 1
         if self.fail_first_capture and self.captures == 1:
             raise FileNotFoundError("dossier absent")
-        sigma = 1.2 + abs(self.position - BEST) / 60
+        sigma = 1.2 + abs(self.position - BEST) / self.defocus_steps
         if self.blank:
             data = np.zeros((300, 300)) + 1500
         elif self.dark:
@@ -173,3 +174,51 @@ def test_autofocus_on_dark_sky_finds_best_position(run_focus):
     scope = FakeScope(dark=True)
     run_focus(scope)
     assert abs(scope.moves[-1] - BEST) <= 50, (scope.moves, telescope_state.last_focus)
+
+
+def _flat_measures(af, slope):
+    # Poses réelles du simulateur loin du point focal : FWHM 1,96 -> 2,08 px sur 450 pas.
+    for i, position in enumerate(range(49700, 50200, 50)):
+        af.measurements.append({"focus_position": position, "fwhm": 2.0 + slope * i, "num_stars": 50, "valid": True})
+
+
+def test_flat_curve_is_reported_instead_of_a_meaningless_position():
+    af = AutoFocusLib()
+    _flat_measures(af, 0.012)
+    best, method, details = af.calculate_best_focus()
+    assert best is None
+    result = telescope_state.last_focus[1]
+    assert result["reason"] == "flat_curve" and result["best_position"] is None
+    assert result["direction"] == "lower"  # la FWHM baisse vers les petites positions
+    json.dumps(telescope_state.last_focus)
+
+
+def test_flat_curve_direction_higher():
+    af = AutoFocusLib()
+    _flat_measures(af, -0.012)
+    af.calculate_best_focus()
+    assert telescope_state.last_focus[1]["direction"] == "higher"
+
+
+def test_not_enough_valid_measures_reason():
+    af = AutoFocusLib()
+    af.calculate_best_focus()
+    assert telescope_state.last_focus[1]["reason"] == "not_enough_valid"
+
+
+def test_flat_curve_moves_focuser_back(run_focus):
+    # Point focal loin et flou qui varie peu, comme le simulateur (36 700 contre 49 950)
+    scope = FakeScope(start=BEST + 3000, defocus_steps=60000)
+    run_focus(scope)
+    assert scope.moves[-1] == BEST + 3000
+    assert telescope_state.last_focus[1]["reason"] == "flat_curve"
+
+
+def test_pure_noise_has_no_stars():
+    noise = np.random.default_rng(3).normal(5, 3, (400, 400))
+    assert AutoFocusLib().count_stars(noise) == 0
+
+
+def test_star_count_matches_real_stars():
+    # 30 étoiles dans _stars : les pics de bruit ne doivent pas s'y ajouter.
+    assert 25 <= AutoFocusLib().count_stars(_stars(1.5)) <= 30
