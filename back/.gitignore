@@ -64,3 +64,5 @@ old/
 test.ini
 test.wcs
 pyvenv.cfg
+# catalogues téléchargés par starplot
+starplot-data/
