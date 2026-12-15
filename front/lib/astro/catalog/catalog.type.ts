@@ -28,7 +28,7 @@ export type CatalogItem = {
     status: 'visible' | 'non-visible' | 'partially-visible' | 'masked';
     isSelected?: boolean;
     illumination?: number;
-    description?: string;
+    descriptions?: Record<string, string>; // par langue
     altitudeData? : AltitudeGraphType| null;
     nbHoursVisible?: number;
 };

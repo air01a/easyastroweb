@@ -31,13 +31,12 @@ export async function computeCatalog(
   const sunriseHours = sunrise.getHours()+sunrise.getMinutes()/60
   const sunset = getNextSunsetDate(latitude, longitude, true)?.date || new Date();
   const sunsetHours = sunset.getHours()+sunset.getMinutes()/60
-  let descriptions=[];
-
-  // Descriptions disponibles en français seulement, quelle que soit la langue.
-  const descriptionFile = await fetch("/catalog/objects.fr.json");
-  if (descriptionFile.ok) {
-    descriptions = await descriptionFile.json();
-  }
+  // Les deux langues sont gardées : le bouton FR/EN agit sans recharger le catalogue.
+  const loadDescriptions = async (language: string): Promise<Record<string, string>> => {
+    const file = await fetch(`/catalog/objects.${language}.json`);
+    return file.ok ? file.json() : {};
+  };
+  const [fr, en] = await Promise.all([loadDescriptions("fr"), loadDescriptions("en")]);
   
   const updatedCatalog = catalog.map((item) => {
     const newItem = { ...item }; // ← Cloner l'objet pour éviter la mutation
@@ -68,7 +67,7 @@ export async function computeCatalog(
       newItem.altitude = horizontal.altitude||-100;
 
       
-      newItem.description = descriptions[newItem.name] || '';
+      newItem.descriptions = { fr: fr[newItem.name] ?? '', en: en[newItem.name] ?? '' };
       newItem.moonAngularDistance = angularSeparation(
         moonVector.ra,
         moonVector.dec,
@@ -102,7 +101,6 @@ export async function computeCatalog(
         newItem.status = 'non-visible';
       }
       newItem.nbHoursVisible = visibility['visible'];
-      //newItem.description = t(`_${newItem.name}`);
     }
 
     return newItem;
@@ -114,7 +112,7 @@ export async function computeCatalog(
 
 export async function filterCatalog(catalog : CatalogItem[], type:string, keyword:string, showInvisible:boolean, showMasked:boolean, showPartial:boolean): Promise<CatalogItem[]> {
   return catalog.filter((item) => {
-    if (keyword && !item.name.toLowerCase().includes(keyword.toLowerCase()) && !item.description?.toLowerCase().includes(keyword.toLowerCase())) return false;
+    if (keyword && !item.name.toLowerCase().includes(keyword.toLowerCase()) && !Object.values(item.descriptions ?? {}).some((text) => text.toLowerCase().includes(keyword.toLowerCase()))) return false;
     if (type && item.objectType !== type && type!=='all') return false;
     if (!showMasked && item.status === 'masked') return false;
     if (!showInvisible && item.status === 'non-visible') return false;

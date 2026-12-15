@@ -5,7 +5,7 @@ import { dateToNumber, raToHour, decToAngle } from "../../lib/astro/astro-utils"
 import { useTranslation } from 'react-i18next';
 export default function ObjectDetails({ item }: { item: CatalogItem }) {
   const { sunRise, sunSet } = useObserverStore();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const selectedRanges = [
     { start: 15, end: dateToNumber(sunSet), color: "blue" },
@@ -36,7 +36,7 @@ export default function ObjectDetails({ item }: { item: CatalogItem }) {
 
       <div className="bg-gray-900 p-4 rounded-lg shadow space-y-2">
         <h3 className="text-xl font-semibold mb-2">{t('details.description')}</h3>
-        <p className="text-gray-300">{item.description}</p>
+        <p className="text-gray-300">{item.descriptions?.[i18n.language] || item.descriptions?.fr}</p>
       </div>
 
       <div className="bg-gray-900 p-4 rounded-lg shadow space-y-2">
