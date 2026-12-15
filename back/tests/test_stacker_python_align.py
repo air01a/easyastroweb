@@ -24,15 +24,26 @@ def _scene(shift):
     return img + np.random.default_rng(3).normal(0, 0.001, (h, w, 3)).astype(np.float32)
 
 
-def test_all_channels_follow_the_stars_not_the_hot_pixels():
-    reference, image = _scene((0, 0)), _scene(SHIFT)
-    stacker = ImageStacker(dark=None)
-    aligned = stacker._align_image(image, reference)
-    assert aligned is not None
-    stars_only = _scene((0, 0))[..., 1] - 0.01
-    mask = stars_only > 0.4  # cœur des étoiles de la référence
+def _assert_aligned(aligned, label):
+    assert aligned is not None, label
+    mask = (_scene((0, 0))[..., 1] - 0.01) > 0.4  # cœur des étoiles de la référence
     for c in range(3):
         # Après alignement, chaque canal a ses étoiles aux positions de la référence.
         on_stars = aligned[..., c][mask].mean()
-        background = np.median(aligned[..., c])
-        assert on_stars > background + 0.02, f"canal {c} non aligné"
+        assert on_stars > np.median(aligned[..., c]) + 0.02, f"{label} : canal {c} non aligné"
+
+
+def test_all_channels_follow_the_stars_not_the_hot_pixels():
+    reference, image = _scene((0, 0)), _scene(SHIFT)
+    stacker = ImageStacker(dark=None)
+    # astroalign tire ses triangles au hasard : sans masque des pixels fixes, il s'y
+    # accrochait 1 fois sur 4 ici (22 sur 63 sur les poses Vespera). 10 essais.
+    for attempt in range(10):
+        _assert_aligned(stacker._align_image(image, reference), f"essai {attempt}")
+
+
+def test_nearly_still_stars_are_still_aligned():
+    # Monture qui suit bien : les étoiles se recouvrent d'une pose à l'autre et seraient
+    # masquées avec les pixels chauds ; l'alignement doit quand même aboutir.
+    stacker = ImageStacker(dark=None)
+    _assert_aligned(stacker._align_image(_scene((0.5, 0)), _scene((0, 0))), "dérive 0,5 px")

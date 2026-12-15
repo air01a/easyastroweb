@@ -4,12 +4,15 @@ import numpy as np
 from typing import List, Optional, Tuple
 import astroalign as aa
 from scipy import stats
+from scipy.ndimage import binary_dilation
 import logging
 from pathlib import Path
 import threading
 from utils.logger import logger
 from time import sleep
 from imageprocessing.fitsprocessor import FitsImageManager
+
+STATIC_PIXEL_SIGMA = 10.0  # mesuré sur 63 alignements Vespera : 0 blocage, 2 % de l'image masquée (8 % à 5σ)
 
 class ImageStacker:
     """
@@ -378,7 +381,7 @@ class ImageStacker:
             # fixes du rouge et du bleu (translation 0 mesurée sur les poses Vespera) :
             # seul le vert suivait les étoiles.
             if len(image.shape) == 3 and len(reference.shape) == 3:
-                transform, _ = aa.find_transform(self._to_luminance(image), self._to_luminance(reference))
+                transform = self._find_transform(self._to_luminance(image), self._to_luminance(reference))
                 aligned_image = np.empty_like(image)
                 for channel in range(image.shape[2]):
                     aligned_image[:, :, channel], _ = aa.apply_transform(
@@ -387,8 +390,8 @@ class ImageStacker:
                 return aligned_image
             
             elif len(image.shape) == 2 and len(reference.shape) == 2:
-                # Grayscale images
-                aligned_image, footprint = aa.register(image, reference)
+                transform = self._find_transform(image, reference)
+                aligned_image, _ = aa.apply_transform(transform, image, reference)
                 return aligned_image
             
             else:
@@ -398,6 +401,30 @@ class ImageStacker:
             self.logger.error(f"Alignment error: {e}")
             return None
     
+    @staticmethod
+    def _find_transform(image: np.ndarray, reference: np.ndarray):
+        """Transformation pose -> référence, sans se laisser piéger par les pixels chauds.
+
+        Les pixels chauds sont au même endroit sur toutes les poses ; sans dark,
+        astroalign s'y accrochait (translation 0) 22 fois sur 63 sur des poses Vespera.
+        Ce qui est brillant à la fois sur la pose et sur la référence est donc masqué
+        avant la recherche des étoiles (0 sur 63 ensuite). Si la monture n'a presque pas
+        bougé, les étoiles sont masquées elles aussi : recherche sans masque.
+        """
+        both = np.minimum(image, reference)
+        median = np.median(both)
+        sigma = 1.4826 * np.median(np.abs(both - median))
+        static = binary_dilation(both > median + STATIC_PIXEL_SIGMA * sigma)
+        try:
+            transform, _ = aa.find_transform(
+                np.where(static, np.median(image), image),
+                np.where(static, np.median(reference), reference),
+            )
+            return transform
+        except Exception:
+            transform, _ = aa.find_transform(image, reference)
+            return transform
+
     def _simple_outlier_rejection(self, new_image: np.ndarray, reference_image: np.ndarray, 
                             threshold_factor: float = 3.0) -> np.ndarray:
         """
