@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, Telescope, X } from 'lucide-react';
 import { NavButton } from '../navbutton/navbutton';
 import type { NavBarProps } from './navbar.type';
 import { useLocation } from "react-router-dom";
@@ -30,13 +30,13 @@ export default function NavBar({menu}:NavBarProps) {
     }
 
   return (
-    <div className="min-h-3 flex flex-col bg-gray-900 text-white">
+    <div className="sticky top-0 z-40 flex flex-col bg-slate-950/80 text-white backdrop-blur">
       {/* Navigation */}
-      <nav className="border-b border-white px-4 py-3 flex items-center justify-between">
-        <div className="text-xl font-bold">EasyAstro</div>
+      <nav className="border-b border-white/10 px-4 py-2.5 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-lg font-bold tracking-tight"><Telescope className="h-5 w-5 text-sky-400" />EasyAstro</div>
 
         {/* Desktop Menu */}
-        <div className="hidden md:flex gap-4">
+        <div className="hidden md:flex gap-1">
           {getMenu()}
         </div>
 
@@ -52,7 +52,7 @@ export default function NavBar({menu}:NavBarProps) {
 
       {/* Mobile Menu */}
             {menuOpen && (
-        <div className="fixed top-0 left-0 w-full h-full bg-gray-950 bg-opacity-95 flex flex-col items-center justify-center z-50">
+        <div className="fixed top-0 left-0 w-full h-screen bg-slate-950/95 flex flex-col items-center justify-center z-50">
           <button
             className="absolute top-4 right-4"
             onClick={() => setMenuOpen(false)}

@@ -3,7 +3,9 @@ import { ObservatoryCard } from "../../components/observatory/observatoryCard";
 import { TelescopeSumUpCard } from "../../components/observatory/telescopeSumUpCard";
 import Button from "../../design-system/buttons/main";
 import { useCatalogStore, useObserverStore } from "../../store/store";
-import {H1, H2} from "../../design-system/text/titles";
+import { H1 } from "../../design-system/text/titles";
+import Card, { InfoRow } from "../../design-system/box/card";
+import { Cable, MapPin, Moon, Sun, Telescope } from "lucide-react";
 import DeviceStatus from "../../components/observatory/hardware";
 import { useEffect, useState } from "react";
 import { apiService } from "../../api/api";
@@ -76,65 +78,50 @@ export default function Home() {
   },[]);
 
   return (
-    <main className="text-white p-6 flex flex-col items-center">
-      <H1>🌅 {t('home.observatoryWelcome', {observatory:location})}</H1>
+    <div className="mx-auto w-full max-w-5xl py-4">
+      <H1>{t('home.observatoryWelcome', {observatory:location})}</H1>
 
-      <div className="flex flex-wrap md:flex-wrap gap-6 max-w-4xl w-full">
-        <div className="flex-1 bg-yellow-500/10 border border-yellow-300 rounded-2xl p-6 shadow-lg backdrop-blur-md min-w-80 items-center justify-center">
-          <h2 className="text-2xl font-semibold mb-4 text-yellow-300">⚙️ {t('home.theHardware')}</h2>
-            {hardware && <DeviceStatus
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <Card title={t('home.theHardware')} icon={<Cable className="h-5 w-5 text-sky-400" />} className="md:col-span-2 lg:col-span-1">
+          {hardware ? <DeviceStatus
               mount_name={hardware.mount_name}
               fw_name={hardware.fw_name}
               focuser_name={hardware.focuser_name}
-              camera_name={hardware.camera_name} 
+              camera_name={hardware.camera_name}
               date={hardware.utc_date}
               location={hardware.telescope_location}
-              
-            />}
-          {!hardware && <LoadingIndicator/>}
-          <div className="mt-4 flex items-center justify-center"><Button onClick={()=>{  setHardware(null);fetchHardware(true)}}>{t('global.update')} </Button></div>
-        </div>
-        
-        {/* Carte Soleil */}
-        <div className="flex-1 bg-yellow-500/10 border border-yellow-300 rounded-2xl p-6 shadow-lg backdrop-blur-md w-80">
-          <H2>☀️ {t('home.theSun')}</H2>
-          <p>{t('global.rise')} : {sun.rise}</p>
-          <p>{t('global.set')} : {sun.set}</p>
-          <p>{t('global.meridian')}: {sun.meridian}</p>
-        </div>
+            /> : <LoadingIndicator/>}
+          <div className="mt-4 flex justify-center"><Button onClick={()=>{ setHardware(null); fetchHardware(true)}}>{t('global.update')}</Button></div>
+        </Card>
 
-        {/* Carte Lune */}
-        <div className="flex-1 bg-white/10 border border-blue-300 rounded-2xl p-6 shadow-lg backdrop-blur-md w-80">
-          <H2>🌕 {t('home.theMoon')}</H2>
-          <p>{t('global.rise')} : {moon.rise}</p>
-          <p>{t('global.set')} : {moon.set}</p>
-          <p>{t('global.illumination')} : {moon.illumination.toFixed(1)}%</p>
-          <div className="mt-4">
-            <img
-              src={`/catalog/${moon.image}`}
-              alt={`Phase lunaire : ${moon.illumination}`}
-              width={100}
-              height={100}
-              className="mx-auto rounded-full shadow"            
-            />
-          </div>
-        </div>
+        <Card title={t('home.theSun')} icon={<Sun className="h-5 w-5 text-amber-300" />}>
+          <InfoRow label={t('global.rise')}>{sun.rise}</InfoRow>
+          <InfoRow label={t('global.set')}>{sun.set}</InfoRow>
+          <InfoRow label={t('global.meridian')}>{sun.meridian}</InfoRow>
+        </Card>
 
-
-
-
-                <div className="flex-1 bg-white/10 border border-blue-300 rounded-2xl p-6 shadow-lg backdrop-blur-md w-80">
-          <H2>🏞️ {t('home.theSite')}</H2>
-            <ObservatoryCard item={observatory}/>
-        </div>
-
-                        <div className="flex-1 bg-yellow-500/10 border border-yellow-300 rounded-2xl p-6 shadow-lg backdrop-blur-md w-80">
-          <H2>🎤 {t('home.theScope')}</H2>
-            <TelescopeSumUpCard telescope={telescope} camera={camera} filterWheel={filterWheel} />
-        </div>
-
-
+        <Card title={t('home.theMoon')} icon={<Moon className="h-5 w-5 text-slate-300" />}>
+          <InfoRow label={t('global.rise')}>{moon.rise}</InfoRow>
+          <InfoRow label={t('global.set')}>{moon.set}</InfoRow>
+          <InfoRow label={t('global.illumination')}>{moon.illumination.toFixed(1)}%</InfoRow>
+          {moon.image && <img
+            src={`/catalog/${moon.image}`}
+            alt={`Phase lunaire : ${moon.illumination}`}
+            width={100}
+            height={100}
+            className="mx-auto mt-4 rounded-full"
+          />}
+        </Card>
       </div>
-    </main>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Card title={t('home.theSite')} icon={<MapPin className="h-5 w-5 text-sky-400" />}>
+          <ObservatoryCard item={observatory}/>
+        </Card>
+        <Card title={t('home.theScope')} icon={<Telescope className="h-5 w-5 text-sky-400" />}>
+          <TelescopeSumUpCard telescope={telescope} camera={camera} filterWheel={filterWheel} />
+        </Card>
+      </div>
+    </div>
   )
 }

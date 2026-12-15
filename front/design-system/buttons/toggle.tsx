@@ -12,7 +12,7 @@ const ToggleButton = forwardRef<HTMLButtonElement, ToggleButtonProps>(
         ref={ref}
         className={`
           px-3 py-1 rounded-md text-sm font-medium border transition h-11 
-          ${active ? 'bg-green-600 text-white border-green-600' : 'bg-white text-gray-700 border-gray-300'}
+          ${active ? 'bg-sky-500/20 text-sky-200 border-sky-400/50' : 'bg-slate-800 text-slate-400 border-white/20 hover:text-white'}
           ${className}
         `}
         {...props}

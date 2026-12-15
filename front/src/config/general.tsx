@@ -49,7 +49,7 @@ export default function GeneralConfig() {
         <button
           type="submit"
           disabled={error}
-          className="bg-white text-black px-4 py-2 rounded"
+          className="bg-sky-600 hover:bg-sky-500 transition-colors text-white font-medium px-4 py-2 rounded-lg"
           onClick={()=> {onSave()}}
         >
           Enregistrer

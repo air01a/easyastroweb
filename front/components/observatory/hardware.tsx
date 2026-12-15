@@ -1,5 +1,6 @@
 import React from "react";
 import { useTranslation } from 'react-i18next';
+import { InfoRow } from '../../design-system/box/card';
 
 type DeviceStatusProps = {
   mount_name: string;
@@ -40,24 +41,19 @@ const DeviceStatus: React.FC<DeviceStatusProps> = ({
   ];
 
   return (
-    <div className="space-y-2">
-      {devices.map((device, index) => (
-        <div
-          key={index}
-          className="bg-gray-400 p-2 rounded flex justify-between items-center"
-        >
-          <span className="flex-1 text-gray-800">{t(`global.${devices[index].label}`)} : {truncateWithTooltip(device.name)}</span>
-          <span className="ml-2">
-            {isConnected(device.name) ? "✅" : "❌"}
-          </span>
-        </div>
+    <div>
+      {devices.map((device) => (
+        <InfoRow key={device.label} label={t(`global.${device.label}`)}>
+          <span className={isConnected(device.name) ? "" : "text-slate-500"}>{truncateWithTooltip(device.name)}</span>
+          <span
+            role="img"
+            aria-label={isConnected(device.name) ? "OK" : "Not connected"}
+            className={`ml-2 inline-block h-2 w-2 rounded-full align-middle ${isConnected(device.name) ? "bg-emerald-400" : "bg-rose-500"}`}
+          />
+        </InfoRow>
       ))}
-      <div className="bg-gray-400 p-2 rounded flex justify-between items-center">
-        <span className="flex-1 text-gray-800">Date : {date}</span>
-      </div>
-      <div className="bg-gray-400 p-2 rounded flex justify-between items-center">
-        <span className="flex-1 text-gray-800">Location : {location}</span>
-      </div>
+      <InfoRow label="Date">{date}</InfoRow>
+      <InfoRow label="Location">{location}</InfoRow>
     </div>
   );
 };

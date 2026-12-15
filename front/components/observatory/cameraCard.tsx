@@ -23,12 +23,12 @@ export const CameraCard: React.FC<Props> = ({ item }) => {
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-gray-700">
         <div>
-          <dt className="font-medium text-gray-500">Taille pixel</dt>
-          <dd className="text-gray-400">{item.pixel_size ?? "-"} µm</dd>
+          <dt className="font-medium text-slate-400">Taille pixel</dt>
+          <dd className="text-slate-100">{item.pixel_size ?? "-"} µm</dd>
         </div>
                 <div>
-          <dt className="font-medium text-gray-500">Taille capteur</dt>
-          <dd className="text-gray-400">{item.horizontal_pixels ?? "?"} x {item.vertical_pixels ?? "?"}</dd>
+          <dt className="font-medium text-slate-400">Taille capteur</dt>
+          <dd className="text-slate-100">{item.horizontal_pixels ?? "?"} x {item.vertical_pixels ?? "?"}</dd>
         </div>
 
       </dl>

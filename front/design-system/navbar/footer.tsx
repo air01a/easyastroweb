@@ -19,16 +19,16 @@ export default function Footer() {
 
 
     return (
-<footer className="fixed bottom-0 left-0 w-full bg-gray-800 text-white py-3 px-4 flex items-center justify-between">
+<footer className="fixed bottom-0 left-0 w-full z-30 border-t border-white/10 bg-slate-950/95 text-slate-300 py-2.5 px-4 flex gap-4 items-center justify-between">
       {/* Observatoire */}
       <div className="relative">
         <button
           onClick={() => toggleMenu("observatory")}
-          className="flex items-center space-x-2 hover:text-blue-300"
+          className="flex items-center space-x-2 hover:text-white transition-colors"
         >
-          <MapPin className="w-5 h-5 text-blue-400" />
+          <MapPin className="w-5 h-5 text-sky-400" />
           <span className="text-sm">
-            Site sélectionné: <strong>{observatoryName || "Aucun"}</strong>
+            <span className="hidden sm:inline">Site : </span><strong className="text-white">{observatoryName || "Aucun"}</strong>
           </span>
         </button>
         {openMenu === "observatory" && (
@@ -36,11 +36,11 @@ export default function Footer() {
               className="
                 z-50
                 fixed inset-0
-                bg-sky-900 text-gray-100
+                bg-slate-900 border border-white/10 text-slate-100
                 p-8
                 flex flex-col
                 md:absolute md:inset-auto md:bottom-full md:mb-2 md:left-0
-                md:rounded md:shadow-lg md:w-64
+                md:rounded-xl md:shadow-2xl md:w-72
               "
             >
               {/* Barre de titre */}
@@ -59,7 +59,7 @@ export default function Footer() {
                     navigate("/tools/observatories");
                     setOpenMenu(null);
                   }}
-                  className="text-blue-600 hover:underline text-sm"
+                  className="text-sm"
                 >
                   Changer de site
                 </Button>
@@ -74,11 +74,11 @@ export default function Footer() {
       <div className="relative">
         <button
           onClick={() => toggleMenu("telescope")}
-          className="flex items-center space-x-2 hover:text-green-300"
+          className="flex items-center space-x-2 hover:text-white transition-colors"
         >
-          <Telescope className="w-5 h-5 text-green-400" />
+          <Telescope className="w-5 h-5 text-sky-400" />
           <span className="text-sm">
-            Télescope sélectionné: <strong>{telescopeName || "Aucun"}</strong>
+            <span className="hidden sm:inline">Télescope : </span><strong className="text-white">{telescopeName || "Aucun"}</strong>
           </span>
         </button>
 
@@ -87,11 +87,11 @@ export default function Footer() {
               className="
                 z-50
                 fixed inset-0
-                bg-sky-900 text-gray-100
+                bg-slate-900 border border-white/10 text-slate-100
                 p-4
                 flex flex-col
                 md:absolute md:inset-auto md:bottom-full md:mb-2 md:right-0
-                md:rounded md:shadow-lg md:w-64
+                md:rounded-xl md:shadow-2xl md:w-72
               "
             >
               {/* Barre de titre */}
@@ -110,7 +110,7 @@ export default function Footer() {
                     navigate("/tools/telescopes");
                     setOpenMenu(null);
                   }}
-                  className="text-blue-600 hover:underline text-sm"
+                  className="text-sm"
                 >
                   Changer de télescope
                 </Button>

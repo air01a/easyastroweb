@@ -5,10 +5,10 @@ import { CirclePlus, CircleMinus } from 'lucide-react'; // ou une autre lib d’
 import { useTranslation } from 'react-i18next';
 
 const statusColors: Record<CatalogItem['status'], string> = {
-  'visible': 'border-green-500 ',
-  'non-visible': 'border-red-500 ',
-  'partially-visible': 'border-yellow-500 ',
-  'masked': 'border-yellow-500 ',
+  'visible': 'bg-emerald-500/15 text-emerald-300',
+  'non-visible': 'bg-rose-500/15 text-rose-300',
+  'partially-visible': 'bg-amber-500/15 text-amber-300',
+  'masked': 'bg-amber-500/15 text-amber-300',
 };
 
 export default function AstronomyObjectList({
@@ -25,21 +25,20 @@ export default function AstronomyObjectList({
       {objects.map((obj, index) => (
         <div
           key={index}
-          className={`relative flex-grow min-w-[300px] max-w-sm border-4 rounded-lg p-2  ${obj.isSelected?"bg-gray-700 border-red-100":statusColors[obj.status]}`}
+          className={`relative flex-grow min-w-[300px] max-w-sm cursor-pointer rounded-xl border p-4 transition-colors ${obj.isSelected ? "border-sky-400 bg-sky-500/10" : "border-white/10 bg-slate-900/60 hover:border-white/30"}`}
           onClick={() => onClick(index)}
         >
-          {/* Status centered on top */}
-          <div className="absolute -top-4 left-1/2 transform -translate-x-1/2 bg-black px-3 py-1 rounded-full shadow text-sm font-semibold border">
+          <div className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${statusColors[obj.status]}`}>
             {t(`catalog.${obj.status.replace('-', ' ')}`)}
           </div>
 
-          <div className="flex flex-row md:flex-row items-center gap-2">
+          <div className="mt-2 flex flex-row items-center gap-4">
             <button
               onClick={(e:React.MouseEvent<HTMLButtonElement>) => { e.stopPropagation(); onToggle(obj.index); }}
-              className="absolute top-2 z-150 right-2 text-yellow-400"
+              className="absolute top-2 z-150 right-2 text-sky-400"
               aria-label="Sélectionner"
             >
-            {obj.isSelected ? <CircleMinus className="text-red-500" /> : <CirclePlus />}
+            {obj.isSelected ? <CircleMinus className="text-rose-400" /> : <CirclePlus />}
           </button>
             <img
               src={`/catalog/${obj.image}`}
@@ -48,10 +47,10 @@ export default function AstronomyObjectList({
               height={120}
               className="rounded-full shadow"
             />
-            <div className="flex-1 mt-4">
+            <div className="flex-1">
 
               <h2 className="text-xl font-bold">{obj.name}</h2>
-              <p className="text-sm text-gray-600">{t(`catalog.${obj.objectType}`)}</p>
+              <p className="text-sm text-slate-400">{t(`catalog.${obj.objectType}`)}</p>
               <p className="text-sm">{t('catalog.magnitude')} : {obj.magnitude}</p>
               { obj.illumination && <p className="text-sm">{t('catalog.illumination')} : {obj.illumination}%</p> }
               <p className="text-sm">

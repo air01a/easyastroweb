@@ -23,9 +23,9 @@ const RootLayout: React.FC = () => {
 
 
   return (
-<div className="flex flex-col min-h-screen font-sans antialiased bg-gradient-to-br from-black to-sky-800 text-white">
+<div className="flex flex-col min-h-screen font-sans antialiased bg-slate-950 bg-gradient-to-b from-slate-950 via-slate-950 to-sky-950 bg-fixed text-slate-100">
   <NavBar menu={navbarItems} />
-  <main className="flex-1 p-4 bg-gradient-to-br from-black-950 to-sky-800 pb-16">
+  <main className="flex-1 p-4 pb-20">
     <Outlet />
   </main>
   <Footer />

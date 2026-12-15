@@ -15,8 +15,8 @@ export function NavButton({ href, children, onClick, selected }: NavButtonProps)
       onClick={onClick}
       className={
         selected
-          ? "px-4 py-2 bg-red-500 rounded transition-colors"
-          : "px-4 py-2 rounded hover:bg-white hover:text-gray-900 transition-colors"
+          ? "px-4 py-2 rounded-lg bg-sky-500/15 font-medium text-sky-300 transition-colors"
+          : "px-4 py-2 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
       }
     >
       {children}

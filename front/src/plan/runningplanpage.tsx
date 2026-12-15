@@ -133,7 +133,7 @@ export default function RunningPlanPage({ refresh }: { refresh: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center p-4 space-y-6">
       {/* STATUT */}
-      <div className="w-full max-w-4xl bg-blue-50 text-blue-800 border border-blue-200 rounded-md px-4 py-3 flex items-center gap-3 shadow-sm">
+      <div className="w-full max-w-4xl bg-sky-500/10 text-sky-200 border border-sky-400/30 rounded-xl px-4 py-3 flex items-center gap-3 shadow-sm">
         {jobStatus!="finished" && (<LoaderCircle className="animate-spin w-5 h-5" />)}
         <p className="text-sm font-medium">{jobStatus}</p>
       </div>

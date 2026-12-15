@@ -25,35 +25,35 @@ export const TelescopeSumUpCard: React.FC<Props> = ({ telescope, camera, filterW
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-gray-700">
         <div>
-          <dt className="font-medium text-gray-500">{t('global.focale')}</dt>
-          <dd className="text-gray-400">{telescope.focale ?? "-"} mm</dd>
+          <dt className="font-medium text-slate-400">{t('global.focale')}</dt>
+          <dd className="text-slate-100">{telescope.focale ?? "-"} mm</dd>
         </div>
         <div>
-          <dt className="font-medium text-gray-500">{t('global.apperture')}</dt>
-          <dd className="text-gray-400">{telescope.apperture ?? "-"} mm</dd>
+          <dt className="font-medium text-slate-400">{t('global.apperture')}</dt>
+          <dd className="text-slate-100">{telescope.apperture ?? "-"} mm</dd>
         </div>
        </dl>
-              <h3 className="text-lg font-semibold text-gray-100 w-full mr-500">{camera.name}</h3>
+              <h3 className="text-lg font-semibold text-gray-100 w-full">{camera.name}</h3>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-gray-700">
         <div>
-          <dt className="font-medium text-gray-500">{t('global.pixelSize')}</dt>
-          <dd className="text-gray-400">{camera.pixel_size ?? "-"} µm</dd>
+          <dt className="font-medium text-slate-400">{t('global.pixelSize')}</dt>
+          <dd className="text-slate-100">{camera.pixel_size ?? "-"} µm</dd>
         </div>
                 <div>
-          <dt className="font-medium text-gray-500">{t('global.captorSize')}</dt>
-          <dd className="text-gray-400">{camera.horizontal_pixels ?? "?"} x {camera.vertical_pixels ?? "?"}</dd>
+          <dt className="font-medium text-slate-400">{t('global.captorSize')}</dt>
+          <dd className="text-slate-100">{camera.horizontal_pixels ?? "?"} x {camera.vertical_pixels ?? "?"}</dd>
         </div>
          <div>
-          <dt className="font-medium text-gray-500">{t('global.fov')}</dt>
-          <dd className="text-gray-400">{horizontalFov.toFixed(2)}° x {verticalFov.toFixed(2)}°</dd>
+          <dt className="font-medium text-slate-400">{t('global.fov')}</dt>
+          <dd className="text-slate-100">{horizontalFov.toFixed(2)}° x {verticalFov.toFixed(2)}°</dd>
         </div>
       </dl>
       {filterWheel && filterWheel.filters && (
         <div>
             <h3 className="text-lg font-semibold text-gray-100">{filterWheel.name ?? '-'}</h3>
             <div>
-              <dt className="font-medium text-gray-500">{t('global.filters')}</dt>
-              <dd className="text-gray-400">{(filterWheel.filters as string[]).length}</dd>
+              <dt className="font-medium text-slate-400">{t('global.filters')}</dt>
+              <dd className="text-slate-100">{(filterWheel.filters as string[]).length}</dd>
           </div>
         </div>
         )

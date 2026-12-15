@@ -23,16 +23,16 @@ export const ObservatoryCard: React.FC<Props> = ({ item }) => {
       
       <dl className="flex flex-row gap-x-4 gap-y-1 text-sm text-gray-700">
         <div>
-          <dt className="font-medium text-gray-400 mr-4">{t('global.longitude')}</dt>
-          <dd className="text-gray-400">{item.longitude ?? "-"}</dd>
+          <dt className="font-medium text-slate-400 mr-4">{t('global.longitude')}</dt>
+          <dd className="text-slate-100">{item.longitude ?? "-"}</dd>
         </div>
         <div>
-          <dt className="font-medium text-gray-400 mr-4">{t('global.latitude')}</dt>
-          <dd className="text-gray-400">{item.latitude ?? "-"}</dd>
+          <dt className="font-medium text-slate-400 mr-4">{t('global.latitude')}</dt>
+          <dd className="text-slate-100">{item.latitude ?? "-"}</dd>
         </div>
         <div>
-          <dt className="font-medium text-gray-400">{t('global.altitude')}</dt>
-          <dd className="text-gray-400">{item.altitude ?? "-"} m</dd>
+          <dt className="font-medium text-slate-400">{t('global.altitude')}</dt>
+          <dd className="text-slate-100">{item.altitude ?? "-"} m</dd>
         </div>
       </dl>
 
