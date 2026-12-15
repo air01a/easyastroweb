@@ -3,11 +3,11 @@
 EasyAstro is a full-featured web application for automating deep-sky astrophotography.  
 It combines a **React** frontend and a **Python FastAPI** backend to orchestrate the entire process: from site and equipment management to automated capture and live stacking.
 
-Initially, I developped a fits stacker in python, but it was too slow if used with short exposures, so I switched to siril. But there is a lot of bugs with siril, and the python client (pysiril) is not stable. And, with siril, it was quite hard to find if the stacking was ok or not, has the client always return False. So I made a new stacker, using multi process for improving the speed. It always try to stack the last available image, it is slow but ok for live stacking. 
+Initially, I developed a fits stacker in python, but it was too slow if used with short exposures, so I switched to Siril. But there are a lot of bugs with siril, and the python client (pysiril) is not stable. And, with siril, it was quite hard to find if the stacking was ok or not, as the client always returned False. So I made a new stacker, using multi process for improving the speed. It always tries to stack the last available image, it is slow but ok for live stacking. [Seiza](https://pypi.org/project/seiza/) can now be used instead, for both live stacking and plate solving.
 
-This projects works, but there is still a lot of things to do before releasing the v1... It works very well with the simulator, but I now have to try it in the real world :)
+This project works, but there is still a lot of things to do before releasing the v1... It works very well with the simulator, but I now have to try it in the real world :)
 
-For now, only the alpaca client has been developped. The next will be indi, and after, the legacy ascom. While indi has not been developped, this software can only be used on windows. 
+Three hardware drivers are available: a built-in simulator, **Alpaca** (ASCOM devices) and **INDI**. The driver is chosen from the interface, so the application also runs on Linux. The INDI driver has only been tested with the INDI simulators so far, not with real equipment.
 
 
 Work in progress
@@ -24,98 +24,122 @@ Work in progress
 - **Equipment Management**
   - Manage telescopes, optics, cameras, and filter wheels.
   - Select the active setup for each observation session.
+  - Choose the hardware driver (simulator, Alpaca or INDI), list the devices of an INDI server, and test the connection before applying it.
 
-- **Visibility Calculation**
-  - Browse a catalog of deep-sky objects.
-  - Compute visibility for any date and time, taking site constraints into account.
+- **Catalog and Visibility**
+  - Browse 156 objects (Messier, NGC, IC, planets...), with descriptions in French and English and location maps.
+  - Filter by name, object type and visibility.
+  - Compute visibility for the coming night, taking site constraints into account.
+  - Interactive sky map.
 
 - **Observation Planning**
-  - Select target objects.
-  - Interactive SkyMap
-  - Schedule observation runs with:
-    - Number of exposures
-    - Exposure duration
-    - Filter sequences
+  - Select target objects, then set one or more series per target: number of exposures, exposure duration, gain, filter and refocus.
+  - See the night on a timeline. Drag a block to move a target, or pull the edge of a series to change its number of images.
+  - Choose the start time, or let the plan start at dusk.
+  - See the minimum altitude of each target and whether the plan ends before dawn.
+  - Save plans and load them again later.
 
 - **Automated Execution**
-  - Dark library management
-  - Autofocus (if supported by the hardware).
-  - Plate solving for mount synchronization.
+  - Dark library management.
+  - Autofocus (if supported by the hardware), with a live focus curve and the images taken during the run.
+  - Plate solving for mount synchronization, with [ASTAP](https://www.hnsky.org/astap.htm) or Seiza (no external program needed).
   - Slewing to targets and automated imaging.
-  - Real-time livestacking with Winsorized Sigma Clipping.
+  - Real-time live stacking, with the Python stacker (Winsorized Sigma Clipping) or Seiza.
+  - Plan history with thumbnails.
+
+- **Interface**
+  - French and English, switched from the navigation bar.
+  - Red night mode to protect your night vision.
 
 ---
 
 ## 📸 Screenshots
 
-Below are some example screenshots showcasing the main features of **AstroAutomate**.
+These screenshots were taken with the INDI simulators, except for the stacking result and the satellite trail examples.
 
 <p align="center">
-  <img src="./doc/home.png" alt="Home Dashboard" width="70%">
+  <img src="./doc/home.png" alt="Home dashboard: equipment status, Sun, Moon, site and telescope" width="70%">
   <br>
-  <em>🔹 Home dashboard displaying system status and recent observations.</em>
-</p>
-
-<p align="center">
-  <img src="./doc/config.png" alt="Equipment Configuration" width="70%">
-  <br>
-  <em>🔹 Equipment configuration page where you define your telescope, camera, and filter wheel.</em>
+  <em>🔹 Home dashboard: equipment status, Sun, Moon, site and telescope</em>
 </p>
 
 <p align="center">
-  <img src="./doc/observatory.png" alt="Observatory Site Settings" width="70%">
+  <img src="./doc/catalog.png" alt="Catalog of deep-sky objects, with visibility information" width="70%">
   <br>
-  <em>🔹 Site management view showing observation site constraints (blocked azimuth sectors).</em>
+  <em>🔹 Catalog of deep-sky objects, with visibility information</em>
 </p>
 
 <p align="center">
-  <img src="./doc/catalog.png" alt="Deep Sky Object Catalog" width="70%">
+  <img src="./doc/object.png" alt="Object details, with its description and altitude during the night" width="70%">
   <br>
-  <em>🔹 Catalog of deep-sky objects, with visibility information.</em>
+  <em>🔹 Object details, with its description and altitude during the night</em>
 </p>
 
 <p align="center">
-  <img src="./doc/catalog2.png" alt="Catalog Filtering" width="70%">
+  <img src="./doc/plan.png" alt="Observation planner with its editable timeline" width="70%">
   <br>
-  <em>🔹 Filtering and selecting targets from the catalog.</em>
+  <em>🔹 Observation planner with its editable timeline</em>
 </p>
 
 <p align="center">
-  <img src="./doc/plan.png" alt="Observation Planner" width="70%">
+  <img src="./doc/nightmode.png" alt="Red night mode" width="70%">
   <br>
-  <em>🔹 Observation planner to schedule your imaging sessions (number of exposures, filters, durations).</em>
+  <em>🔹 Red night mode</em>
 </p>
+
 <p align="center">
-  <img src="./doc/runningplan.png" alt="Observation Planner" width="70%">
+  <img src="./doc/runningplan.png" alt="Running plan: last stacked image and last image taken (simulated star field)" width="70%">
   <br>
-  <em>🔹 See results in real time with live stacking</em>
+  <em>🔹 Running plan: last stacked image and last image taken (simulated star field)</em>
 </p>
+
 <p align="center">
-  <img src="./doc/result.jpg" alt="Result" width="70%">
+  <img src="./doc/result.jpg" alt="Live stacking result" width="70%">
   <br>
-  <em>🔹 See results in real time with live stacking</em>
+  <em>🔹 Live stacking result</em>
 </p>
+
 <p align="center">
-  <img src="./doc/satellitetrail.png" alt="Observation Planner" width="70%">
+  <img src="./doc/satellitetrail.png" alt="Sigma clipping removes artefacts such as satellite trails" width="70%">
   <br>
-  <em>🔹 Manage sigma clipping for removing artefact</em>
+  <em>🔹 Sigma clipping removes artefacts such as satellite trails</em>
 </p>
+
 <p align="center">
-  <img src="./doc/autofocus.png" alt="Observation Planner" width="70%">
+  <img src="./doc/autofocus.png" alt="Autofocus curve" width="60%">
   <br>
-  <em>🔹 Manage focuser (manual & autofocus)</em>
+  <em>🔹 Autofocus curve</em>
 </p>
+
 <p align="center">
-  <img src="./doc/darkmanager.png" alt="Dark Library Manager" width="40%">
+  <img src="./doc/darkmanager.png" alt="Dark library manager" width="70%">
   <br>
   <em>🔹 Dark library manager</em>
 </p>
+
 <p align="center">
-  <img src="./doc/interactiveskymap.png" alt="Interactive SkyMap" width="70%">
+  <img src="./doc/interactiveskymap.png" alt="Interactive sky map" width="70%">
   <br>
-  <em>🔹 Interactive SkyMap </em>
+  <em>🔹 Interactive sky map</em>
 </p>
 
+<p align="center">
+  <img src="./doc/config.png" alt="Tools and settings" width="70%">
+  <br>
+  <em>🔹 Tools and settings</em>
+</p>
+
+<p align="center">
+  <img src="./doc/driver.png" alt="Hardware driver: simulator, Alpaca or INDI" width="70%">
+  <br>
+  <em>🔹 Hardware driver: simulator, Alpaca or INDI</em>
+</p>
+
+<p align="center">
+  <img src="./doc/observatory.png" alt="Site settings, with blocked azimuth sectors" width="70%">
+  <br>
+  <em>🔹 Site settings, with blocked azimuth sectors</em>
+</p>
 
 ## 🚀 Technology Stack
 
@@ -127,8 +151,6 @@ Below are some example screenshots showcasing the main features of **AstroAutoma
 
 ---
 
-
-
 ## 🛠️ Installation
 
 > **Note:** The installation might be a bit tricky if you are not familiar with React and Python. Once this application reaches a good level of reliability, I will create an EXE file to install it.
@@ -136,30 +158,45 @@ Below are some example screenshots showcasing the main features of **AstroAutoma
 1. **Clone the repository**
     ```bash
     git clone https://github.com/air01a/easyastroweb
+    cd easyastroweb
     ```
 
-2. **Compile react frontend for production**
+2. **Install the frontend dependencies** (first time only)
     ```bash
-    npm run build
+    cd front
+    npm install
+    cd ..
     ```
 
-3. **Copy the frontend**
-   Get all files in front/dist to back/frontend/
+3. **Build the frontend and copy it to the backend**
+    ```bash
+    mkdir -p back/frontend
+    bash build.sh
+    ```
+    On Windows, run `npm run build` in `front/`, then copy the content of `front/dist` to `back/frontend/`.
 
-4. **Install lib dependancies for the back**
+4. **Install the backend dependencies**
     ```bash
     cd back
-    python -m venv . 
-    scripts/activate
-    pip install -r requirements
+    python -m venv venv
+    source venv/bin/activate    # Windows: venv\Scripts\activate
+    pip install -r requirements.txt
+    cd ..
     ```
 
 5. **Run the backend**
     ```bash
-    python main.py
+    python back/main.py
     ```
 
-6. **Connect to frontend**
-  Simply go to http://localhost:8000
+6. **Open the application**
 
+   Go to http://localhost:8000
 
+### First steps
+
+1. In **Tools > Hardware driver**, choose the simulator, Alpaca or INDI. For INDI, start the INDI server first (with KStars/Ekos, for example).
+2. In **Tools > Observing sites** and **Tools > Telescopes**, create and select your site, telescope, camera and filter wheel.
+3. In **Tools > General settings**, choose the plate solver and the live stacker. Seiza downloads its star catalog (about 22 MB) the first time it is used.
+
+> **Plate solving fails every time?** Check that the focal length, sensor size and pixel size of the selected equipment match the real ones, including with a simulator: they are used to compute the image scale.
