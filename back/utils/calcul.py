@@ -1,3 +1,7 @@
+from datetime import datetime, timezone
+
+from astropy.coordinates import FK5, SkyCoord
+from astropy.time import Time
 from math import atan2, cos, degrees, hypot, radians, sin
 from services.platesolver import PlateSolveAstap
 from services.platesolver_seiza import PlateSolveSeiza
@@ -50,3 +54,9 @@ def apply_focus_blur(image, focus_position, best_position=1020, blur_scale=0.01)
     sigma = deviation * blur_scale + 0.8  # un peu de flou même au mieux
     #print(sigma)
     return GaussianBlur(image, (0, 0), sigma)
+
+def j2000_to_date(ra: float, dec: float, when: datetime | None = None) -> tuple[float, float]:
+    """Coordonnées J2000 (RA en heures, Dec en degrés) vers l'équinoxe de la date (précession)."""
+    equinox = Time(when or datetime.now(timezone.utc))
+    position = SkyCoord(ra=ra * 15.0, dec=dec, unit="deg", frame=FK5(equinox="J2000")).transform_to(FK5(equinox=equinox))
+    return float(position.ra.deg) / 15.0, float(position.dec.deg)

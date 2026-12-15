@@ -18,6 +18,7 @@ from models.state import telescope_state
 from models.telescope_interface import TelescopeInterface
 from services.configurator import CONFIG
 from services.drivers.indi_client import IndiClient, IndiError
+from utils.calcul import j2000_to_date
 from utils.logger import logger
 
 SLEW_TIMEOUT = 300.0
@@ -178,6 +179,9 @@ class IndiTelescope(TelescopeInterface):
             return False
         try:
             dev, prop = self.telescope, "EQUATORIAL_EOD_COORD"
+            # L'application travaille en J2000 (catalogue, plate-solving), cette propriété
+            # attend les coordonnées de la date : jusqu'à 0,4° d'écart en 2026.
+            ra, dec = j2000_to_date(ra, dec)
             self._command(dev, "ON_COORD_SET", "switch", [mode], COMMAND_TIMEOUT)
             if mode == "SYNC":
                 state = self._command(dev, prop, "number", {"RA": ra, "DEC": dec}, timeout)

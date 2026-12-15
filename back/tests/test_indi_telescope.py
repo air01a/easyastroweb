@@ -7,6 +7,7 @@ from astropy.io import fits
 from models.state import telescope_state
 from services.configurator import CONFIG
 from services.interfaces.indi import IndiTelescope
+from utils.calcul import j2000_to_date
 
 pytestmark = pytest.mark.indi
 
@@ -55,7 +56,8 @@ def test_slew_reaches_target(scope, indi_server):
     assert scope.slew_to_target(5.5, 20.0) is True
     ra = scope.client.get_value(indi_server["telescope"], "EQUATORIAL_EOD_COORD", "RA")
     dec = scope.client.get_value(indi_server["telescope"], "EQUATORIAL_EOD_COORD", "DEC")
-    assert abs(ra - 5.5) < 0.01 and abs(dec - 20.0) < 0.1
+    target_ra, target_dec = j2000_to_date(5.5, 20.0)  # la monture affiche les coordonnées de la date
+    assert abs(ra - target_ra) < 0.01 and abs(dec - target_dec) < 0.1
 
 
 def test_sync_is_accepted_by_driver(scope):
