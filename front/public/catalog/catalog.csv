@@ -10,7 +10,7 @@ Type;Name;NGC;Object type;Season;Magnitude;Constellation (EN);Constellation (FR)
 0;M3;NGC 5272;globular_cluster;Spring / Printemps;6;Hound Dogs;Les Chiens de chasse;Canes Venatici;13:42:11.23;+28:22:31.6;48500;18,6';M3.jpg;http://www.lasam.ca/M003.JPG;CVn;location/Messier-3-location.jpg
 0;M4;NGC 6121;globular_cluster;Summer / Été;5;Scorpion;Scorpion;Scorpius;16:23:35.40;-26:31:31.9;9900;22,8';M4.jpg;http://www.lasam.ca/M004.JPG;Sco;location/Messier-4-location.jpg
 0;M5;NGC 5904;globular_cluster;Spring / Printemps;5;;;;15:18:33.75;+02:04:57.7;24800;19,9';M5.jpg;http://www.lasam.ca/M005.JPG;Se1;location/Messier-5-location.jpg
-0;M6;NGC 6504;open_cluster;Summer / Été;4;Scorpion;Scorpion;Scorpius;17:40:20.75;-32:15:15.0;1300;15,0';M6.jpg;http://www.lasam.ca/M006.JPG;Sco;location/Messier-6-location.jpg
+0;M6;NGC 6405;open_cluster;Summer / Été;4;Scorpion;Scorpion;Scorpius;17:40:20.75;-32:15:15.0;1300;15,0';M6.jpg;http://www.lasam.ca/M006.JPG;Sco;location/Messier-6-location.jpg
 0;M7;NGC 6475;open_cluster;Summer / Été;3;Scorpion;Scorpion;Scorpius;17:53:51.18;-34:47:34.2;780;30,0';M7.jpg;http://www.lasam.ca/M007.JPG;Sco;location/Messier-7-location.jpg
 0;M8;NGC 6523;emission_nebula;Summer / Été;5;Archer;Sagittaire;Sagittarius;18:03:41.27;-24:22:48.6;4850;90,0' x 40,0';M8.jpg;http://www.lasam.ca/M008.JPG;Sgr;location/Messier-8-location.jpg
 0;M9;NGC 6333;globular_cluster;Summer / Été;7;Serpent Holder;Ophiuchus;Ophiuchus;17:19:11.78;-18:30:58.5;25800;5,5';M9.jpg;http://www.lasam.ca/M009.JPG;Oph;location/Messier-9-location.jpg
@@ -46,7 +46,7 @@ Type;Name;NGC;Object type;Season;Magnitude;Constellation (EN);Constellation (FR)
 0;M39;NGC 7092;open_cluster;Autumn / Automne;4;Swan;Cygne;Cygnus;21:31:48.32;+48:26:17.4;880;32,0';M39.jpg;http://www.lasam.ca/M039.JPG;Cyg;location/Messier-39-location.jpg
 0;M40;Winnecke 4;double_star;Spring / Printemps;9;;;;12:22:16.1;+58:05:04;;;M40.jpg;http://www.lasam.ca/M040.JPG;;location/Messier-40-location.jpg
 0;M41;NGC 2287;open_cluster;Winter / Hiver;4;Great Dog;Grand Chien;Canis Major;06:45:59.94;-20:45:15.2;1600;30,0';M41.jpg;http://www.lasam.ca/M041.JPG;CMa;location/Messier-41-location.jpg
-0;M42;NGC 9176;emission_nebula;Winter / Hiver;4;Orion, Hunter;Orion;Orion;05:35:16.48;-05:23:22.8;1500;30,0';M42.jpg;http://www.lasam.ca/M042.JPG;Ori;location/Messier-42-location.jpg
+0;M42;NGC 1976;emission_nebula;Winter / Hiver;4;Orion, Hunter;Orion;Orion;05:35:16.48;-05:23:22.8;1500;30,0';M42.jpg;http://www.lasam.ca/M042.JPG;Ori;location/Messier-42-location.jpg
 0;M43;NGC 1982;reflection_nebula;Winter / Hiver;9;Orion, Hunter;Orion;Orion;05:35:31.38;-05:16:02.9;1500;20,0' x 15,0';M43.jpg;http://www.lasam.ca/M043.JPG;Ori;location/Messier-43-location.jpg
 0;M44;NGC 2632;open_cluster;Spring / Printemps;3;Crab;Cancer;Cancer;08:40:22.20;+19:40:19.4;520;70,0';M44.jpg;http://www.lasam.ca/M044.JPG;Cnc;location/Messier-44-location.jpg
 0;M45;;open_cluster;Winter / Hiver;1;;;;03:47:24.0;+24:07:00.0;410;120,0';M45.jpg;http://www.lasam.ca/M045.JPG;;location/Messier-45-location.jpg
@@ -94,7 +94,7 @@ Type;Name;NGC;Object type;Season;Magnitude;Constellation (EN);Constellation (FR)
 0;M87;NGC 4486;galaxy;Spring / Printemps;8;Virgin;Vierge;Virgo;12:30:49.42;+12:23:28.0;63000000;7,2' x 6,8';M87.jpg;http://www.lasam.ca/M087.JPG;Vir;location/Messier-87-location.jpg
 0;M88;NGC 4501;galaxy;Spring / Printemps;9;Hair of Berenice;Chevelure de Bérénice;Coma Berenices;12:31:59.16;+14:25:13.4;41000000;6,9' x 3,9';M88.jpg;http://www.lasam.ca/M088.JPG;Com;location/Messier-88-location.jpg
 0;M89;NGC 4552;galaxy;Spring / Printemps;9;Virgin;Vierge;Virgo;12:35:39.81;+12:33:22.8;41000000;4,2' x 4,2';M89.jpg;http://www.lasam.ca/M089.JPG;Vir;location/Messier-89-location.jpg
-0;M90;NGC 4560;galaxy;Spring / Printemps;9;Virgin;Vierge;Virgo;12:36:49.79;+13:09:46.6;41000000;9,5' x 4,7';M90.jpg;http://www.lasam.ca/M090.JPG;Vir;location/Messier-90-location.jpg
+0;M90;NGC 4569;galaxy;Spring / Printemps;9;Virgin;Vierge;Virgo;12:36:49.79;+13:09:46.6;41000000;9,5' x 4,7';M90.jpg;http://www.lasam.ca/M090.JPG;Vir;location/Messier-90-location.jpg
 0;M91;NGC 4548;galaxy;Spring / Printemps;10;Hair of Berenice;Chevelure de Bérénice;Coma Berenices;12:35:26.45;+14:29:46.8;37000000;5,4' x 4,4';M91.jpg;http://www.lasam.ca/M091.JPG;Com;location/Messier-91-location.jpg
 0;M92;NGC 6341;globular_cluster;Summer / Été;6;Hercules;Hercule;Hercules;17:17:07.27;+43:08:11.5;28400;12,2';M92.jpg;http://www.lasam.ca/M092.JPG;Her;location/Messier-92-location.jpg
 0;M93;NGC 2447;open_cluster;Winter / Hiver;6;Stern,Poop deck;Poupe;Puppis;07:44:29.23;-23:51:11.1;3600;22,0';M93.jpg;http://www.lasam.ca/M093.JPG;Pup;location/Messier-93-location.jpg
@@ -139,3 +139,19 @@ Type;Name;NGC;Object type;Season;Magnitude;Constellation (EN);Constellation (FR)
 0;NGC6960;NGC6960;emission_nebula;Autumn / Automne;7;Cygnus;Cygne;Cygnus;20:45:38.0;+30:42:30.0;2400;3�;NGC6960.jpg;-;;
 0;NGC7789;NGC7789;open_cluster;Autumn / Automne;6.7;Cassiopeia;Cassiopée;Cassiopeia;23:57:24.0;+56:42:30.0;8000;25';NGC7789.jpg;-;;
 0;NGC7000;NGC7000;emission_nebula;Autumn / Automne;5;Cygnus;Cygnus;Cygnus;20:59:17.2;+44:31:07.00;2590;120' x 100';NGC7000.jpg;-;;
+0;NGC6888;NGC 6888;emission_nebula;Summer / Été;7.4;Cygnus;Cygne;Cygnus;20:12:06.55;+38:21:17.6;5000;18' x 12';NGC6888.jpg;-;Cyg;-
+0;NGC7635;NGC 7635;emission_nebula;Autumn / Automne;10;Cassiopeia;Cassiopée;Cassiopeia;23:20:45.60;+61:12:44.6;7100;15' x 8';NGC7635.jpg;-;Cas;-
+0;NGC7380;NGC 7380;emission_nebula;Autumn / Automne;7.2;Cepheus;Céphée;Cepheus;22:47:21.00;+58:07:56.6;8500;25' x 20';NGC7380.jpg;-;Cep;-
+0;IC1396A;IC 1396A;emission_nebula;Autumn / Automne;0;Cepheus;Céphée;Cepheus;21:36:00.00;+57:24:00.0;2400;20';IC1396A.jpg;-;Cep;-
+0;NGC281;NGC 281;emission_nebula;Autumn / Automne;7.4;Cassiopeia;Cassiopée;Cassiopeia;00:52:59.35;+56:37:18.8;9500;35' x 30';NGC281.jpg;-;Cas;-
+0;NGC2024;NGC 2024;emission_nebula;Winter / Hiver;10;Orion, Hunter;Orion;Orion;05:41:42.58;-01:51:22.7;1350;30' x 30';NGC2024.jpg;-;Ori;-
+0;NGC7023;NGC 7023;reflection_nebula;Autumn / Automne;6.8;Cepheus;Céphée;Cepheus;21:01:35.62;+68:10:10.6;1300;18' x 18';NGC7023.jpg;-;Cep;-
+0;IC5146;IC 5146;emission_nebula;Autumn / Automne;7.2;Cygnus;Cygne;Cygnus;21:53:28.75;+47:16:00.8;2500;12';IC5146.jpg;-;Cyg;-
+0;NGC2392;NGC 2392;planetary_nebula;Winter / Hiver;9.1;Twins;Gémeaux;Gemini;07:29:10.75;+20:54:42.5;6500;0,8' x 0,8';NGC2392.jpg;-;Gem;-
+0;NGC891;NGC 891;galaxy;Autumn / Automne;10.1;Andromeda;Andromède;Andromeda;02:22:33.41;+42:20:56.8;27300000;13,5' x 2,5';NGC891.jpg;-;And;-
+0;NGC2403;NGC 2403;galaxy;Winter / Hiver;8.2;Giraffe;Girafe;Camelopardalis;07:36:51.41;+65:36:09.4;9650000;23' x 12';NGC2403.jpg;-;Cam;-
+0;NGC2903;NGC 2903;galaxy;Spring / Printemps;9.0;Lion;Lion;Leo;09:32:10.10;+21:30:02.9;30400000;11,5' x 5';NGC2903.jpg;-;Leo;-
+0;NGC4565;NGC 4565;galaxy;Spring / Printemps;9.5;Berenice's Hair;Chevelure de Bérénice;Coma Berenices;12:36:20.78;+25:59:15.7;38200000;16' x 2';NGC4565.jpg;-;Com;-
+0;NGC3628;NGC 3628;galaxy;Spring / Printemps;9.5;Lion;Lion;Leo;11:20:16.97;+13:35:22.9;35000000;13' x 3,5';NGC3628.jpg;-;Leo;-
+0;NGC6946;NGC 6946;galaxy;Autumn / Automne;9.6;Cygnus;Cygne;Cygnus;20:34:52.32;+60:09:14.0;25200000;11' x 10';NGC6946.jpg;-;Cyg;-
+0;NGC457;NGC 457;open_cluster;Autumn / Automne;6.4;Cassiopeia;Cassiopée;Cassiopeia;01:19:32.64;+58:17:26.5;7900;20';NGC457.jpg;-;Cas;-
