@@ -158,6 +158,7 @@ class TelescopeInterface(ABC):
         if image is None:
             logger.error("[CAPTURE] - Error capturing image")
             return None
+        path.mkdir(parents=True, exist_ok=True)  # fits_storage_dir n'existe pas au premier lancement
         FitsImageManager.save_fits_from_array(image.data, file_name, header)
         return file_name
     

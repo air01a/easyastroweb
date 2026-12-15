@@ -160,23 +160,44 @@ class BasicAutomate(threading.Thread, ABC):
         positions = list(range(current_position-focuser_range, current_position+focuser_range, focuser_step))
 
         for position in positions:
+            if self._stop_requested:
+                break
             logger.info(f"[Focuser] - Moving to position {position}")
 
             self.telescope_interface.move_focuser(position)
             for i in range(CONFIG['global'].get('focuser_image_by_position',1)):
-                logger.info(f"[Focuser] - MTaking picture {i}")
+                if self._stop_requested:
+                    break
+                logger.info(f"[Focuser] - Taking picture {i}")
                 try:
-                    #image = (self.camera_capture(CONFIG['global'].get('focuser_exposition',4)).data/255).astype(np.uint8)
-                    image=(FitsImageManager.quick_process(self.telescope_interface.capture_to_fit(CONFIG['global'].get('focuser_exposition',4),0,0,f"{position}","",Path(CONFIG['global'].get("fits_storage_dir")).resolve(),100)).data/255).astype(uint8)
+                    fit = self.telescope_interface.capture_to_fit(CONFIG['global'].get('focuser_exposition',4),0,0,f"{position}","",Path(CONFIG['global'].get("fits_storage_dir")).resolve(),100)
+                    image = (FitsImageManager.quick_process(fit).data/255).astype(uint8)
                 except Exception as e:
                     logger.error(f"[FOCUS] - Error capturing image {e}")
+                    continue
                 result = self.autofocus.analyze_image(image,position)
                 self.set_status(f"Focusing at {position}, FWHM : [{result['fwhm']}]", "FOCUSER", "STATUS")
                 ws_manager.broadcast_sync(ws_manager.format_message("FOCUSER","NEWIMAGE"))
 
                 if not result['valid']:
                     logger.error("[Focuser] - Invalid capture for autofocus")
+
+        if self._stop_requested:
+            logger.info(f"[Focuser] - Autofocus stopped, back to {current_position}")
+            self.telescope_interface.move_focuser(current_position)
+            return None
+
         best_position, best_method, details = self.autofocus.calculate_best_focus()
         logger.info(f"[Focuser] - Results {best_position}, method={best_method}")
+        if best_position is None:
+            # Pas de mesure exploitable : on ne déplace pas le focuser au hasard.
+            logger.error(f"[Focuser] - Autofocus failed ({details.get('error')}), back to {current_position}")
+            self.telescope_interface.move_focuser(current_position)
+            self.set_status(f"Autofocus failed: {details.get('error')}", "FOCUSER", "STATUS")
+            ws_manager.broadcast_sync(ws_manager.format_message("FOCUSER","NEWIMAGE"))
+            return None
 
         self.telescope_interface.move_focuser(best_position)
+        self.set_status(f"Autofocus done: {best_position}", "FOCUSER", "STATUS")
+        ws_manager.broadcast_sync(ws_manager.format_message("FOCUSER","NEWIMAGE"))  # le front relit le résultat
+        return best_position

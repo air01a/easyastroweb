@@ -3,7 +3,6 @@ import cv2
 from utils.logger import logger
 from typing import List, Tuple, Optional, Dict, Any
 from scipy.optimize import curve_fit
-import matplotlib.pyplot as plt
 from photutils.detection import DAOStarFinder
 from photutils.psf import fit_fwhm
 from models.state import telescope_state
@@ -97,7 +96,7 @@ class AutoFocusLib:
         mean_bg = np.median(image)
         std_bg = np.std(image)
         
-        daofind = DAOStarFinder(threshold=self.star_detection_threshold * std_bg, fwhm=6.0, brightest=self.max_stars)
+        daofind = DAOStarFinder(threshold=self.star_detection_threshold * std_bg, fwhm=6.0, n_brightest=self.max_stars)
         sources = daofind(image - mean_bg)
         
         return len(sources) if sources is not None else 0   
@@ -122,7 +121,7 @@ class AutoFocusLib:
             daofind = DAOStarFinder(
                 threshold=self.star_detection_threshold * std_bg,
                 fwhm=6.0,
-                brightest=self.max_stars
+                n_brightest=self.max_stars
             )
             
             sources = daofind(image - mean_bg)
@@ -180,11 +179,13 @@ class AutoFocusLib:
         
         if len(valid_measurements) < 3:
             self.logger.error("Pas assez de mesures valides pour l'ajustement de courbe")
-            return None, None, {
+            details = {
                 'error': 'Pas assez de mesures valides',
                 'total_measurements': len(self.measurements),
                 'valid_measurements': len(valid_measurements)
             }
+            telescope_state.last_focus[1] = {'best_position': None, **details}
+            return None, None, details
         
         # Data extraction
         positions = np.array([m['focus_position'] for m in valid_measurements])
@@ -282,10 +283,35 @@ class AutoFocusLib:
             'fwhm_range': (float(np.min(fwhm_values)), float(np.max(fwhm_values))),
             'position_range': (int(np.min(positions)), int(np.max(positions)))
         }
-        telescope_state.last_focus[1]={'best_position':best_focus_pos, 'total_measurements':len(self.measurements), 'fwhm_min':float(np.min(fwhm_values)), 'fwhm_max':float(np.max(fwhm_values)),'position_min':int(np.min(positions)), 'position_max':int(np.max(positions))}
+        best_focus_pos = int(best_focus_pos)  # numpy -> int : la route renvoie ce dict en JSON
+        detailed_info['best_position'] = best_focus_pos
+        telescope_state.last_focus[1] = {
+            'best_position': best_focus_pos,
+            'total_measurements': len(self.measurements),
+            'valid_measurements': len(valid_measurements),
+            'fwhm_min': float(np.min(fwhm_values)),
+            'fwhm_max': float(np.max(fwhm_values)),
+            'position_min': int(np.min(positions)),
+            'position_max': int(np.max(positions)),
+            'fit': self._fit_curve(best_model, fit_info, positions),
+        }
         self.logger.info(f"Meilleure position de focus: {best_focus_pos} (méthode: {best_model})")
         return best_focus_pos, best_model, detailed_info
     
+    def _fit_curve(self, method: str, fit_info: Dict[str, Any], positions: np.ndarray) -> Optional[Dict[str, Any]]:
+        """Courbe ajustée échantillonnée, pour le graphique du front."""
+        model = {'parabolic': self._parabolic_model, 'hyperbolic': self._hyperbolic_model}.get(method)
+        if model is None or 'coefficients' not in fit_info:
+            return None
+        x = np.linspace(float(np.min(positions)), float(np.max(positions)), 60)
+        y = model(x, *fit_info['coefficients'])
+        return {
+            'method': method,
+            'r_squared': float(fit_info.get('r_squared', float('nan'))),
+            'x': [float(v) for v in x],
+            'y': [float(v) for v in y],
+        }
+
     def _parabolic_model(self, x: np.ndarray, a: float, b: float, c: float) -> np.ndarray:
         """
         Parabolic model for curve fitting
@@ -314,6 +340,8 @@ class AutoFocusLib:
         Args:
             show_fit: If True, also displays the fitted curve
         """
+        import matplotlib.pyplot as plt  # outil de mise au point, pas utilisé par l'application
+
         valid_measurements = self.get_valid_measurements()
         
         if not valid_measurements:

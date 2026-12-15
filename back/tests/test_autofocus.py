@@ -1,0 +1,137 @@
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from imageprocessing.fitsprocessor import FitsImageManager
+from models.state import telescope_state
+from services import focuser_automate as fa_module
+from services.configurator import CONFIG
+from services.focuser import AutoFocusLib
+
+BEST = 1000  # position de mise au point parfaite du faux focuser
+
+
+def _stars(sigma, size=300, seed=0):
+    rng = np.random.default_rng(seed)
+    yy, xx = np.mgrid[:size, :size]
+    img = rng.normal(1500, 100, (size, size))
+    for y, x in np.random.default_rng(42).uniform(25, size - 25, (30, 2)):
+        img += 40000 * np.exp(-((yy - y) ** 2 + (xx - x) ** 2) / (2 * sigma**2))
+    return np.clip(img, 0, 65535)
+
+
+class FakeScope:
+    """Focuser + caméra : le flou des étoiles croît avec l'écart à BEST."""
+
+    def __init__(self, start=BEST + 100, fail_first_capture=False, blank=False):
+        self.position = start
+        self.moves = []
+        self.fail_first_capture = fail_first_capture
+        self.blank = blank
+        self.captures = 0
+
+    def filter_wheel_connect(self):
+        return False
+
+    def focuser_get_current_position(self):
+        return self.position
+
+    def move_focuser(self, position):
+        self.position = int(position)  # comme INDI : int(None) lève TypeError
+        self.moves.append(self.position)
+
+    def capture_to_fit(self, exposure, ra, dec, filter_name, target_name, path, gain):
+        self.captures += 1
+        if self.fail_first_capture and self.captures == 1:
+            raise FileNotFoundError("dossier absent")
+        sigma = 1.2 + abs(self.position - BEST) / 60
+        data = np.zeros((300, 300)) + 1500 if self.blank else _stars(sigma, seed=self.captures)
+        path.mkdir(parents=True, exist_ok=True)
+        name = path / f"focus-{self.position}-{self.captures}.fits"
+        FitsImageManager.save_fits_from_array(data, name, {"EXPTIME": exposure})
+        return name
+
+
+@pytest.fixture
+def run_focus(tmp_path, monkeypatch):
+    monkeypatch.setitem(CONFIG["global"], "fits_storage_dir", str(tmp_path / "fits"))
+    monkeypatch.setitem(CONFIG["global"], "focuser_image_by_position", 1)
+    monkeypatch.setitem(CONFIG["camera"], "focuser_range", 250)
+    monkeypatch.setitem(CONFIG["camera"], "focuser_step", 50)
+    monkeypatch.setattr("models.basic_automate.ws_manager.broadcast_sync", lambda *a, **k: None)
+    monkeypatch.setattr(telescope_state, "bin_x", 1)
+    monkeypatch.setattr(telescope_state, "bin_y", 1)
+
+    def run(scope):
+        automate = fa_module.FocuserAutomate(scope)
+        automate._execute_plan(None)
+        return automate
+
+    return run
+
+
+def test_fwhm_is_measured_on_star_field():
+    result = AutoFocusLib().analyze_image((_stars(1.5) / 255).astype(np.uint8), 0)
+    assert result["valid"], result
+    assert 2.5 < result["fwhm"] < 5  # FWHM d'une gaussienne sigma 1,5 : 3,5 px
+
+
+def test_matplotlib_is_a_real_module_not_colour_mock():
+    # Sans matplotlib installé, la bibliothèque colour (débayérisation) le remplace par
+    # un MagicMock ; photutils lit alors matplotlib.__version__ et toute détection
+    # d'étoiles échoue (« Erreur lors du calcul FWHM: __version__ »).
+    import imageprocessing.fitsprocessor  # noqa: F401  importe colour
+    import matplotlib
+
+    assert isinstance(matplotlib.__version__, str)
+
+
+def test_autofocus_finds_best_position(run_focus):
+    scope = FakeScope()
+    run_focus(scope)
+    assert abs(scope.moves[-1] - BEST) <= 50, scope.moves
+    result = telescope_state.last_focus[1]
+    assert abs(result["best_position"] - BEST) <= 50
+    json.dumps(telescope_state.last_focus)  # renvoyé tel quel par /focuser/lastfocus
+
+
+def test_result_contains_fitted_curve_for_chart(run_focus):
+    run_focus(FakeScope())
+    result = telescope_state.last_focus[1]
+    fit = result["fit"]
+    assert fit["method"] in ("parabolic", "hyperbolic")
+    assert len(fit["x"]) == len(fit["y"]) >= 20
+    assert min(fit["x"]) <= result["best_position"] <= max(fit["x"])
+
+
+def test_failed_capture_is_skipped_not_crashing(run_focus):
+    scope = FakeScope(fail_first_capture=True)
+    run_focus(scope)  # levait UnboundLocalError (image non définie)
+    assert abs(scope.moves[-1] - BEST) <= 50
+
+
+def test_no_star_returns_to_start_position_and_reports_error(run_focus):
+    scope = FakeScope(start=1234, blank=True)
+    run_focus(scope)  # levait TypeError : move_focuser(None)
+    assert scope.moves[-1] == 1234
+    result = telescope_state.last_focus[1]
+    assert result["best_position"] is None and result["error"]
+    json.dumps(telescope_state.last_focus)
+
+
+def test_stop_interrupts_autofocus(run_focus, monkeypatch):
+    scope = FakeScope(start=1234)
+    automate = fa_module.FocuserAutomate(scope)
+    original = scope.capture_to_fit
+
+    def capture_then_stop(*a, **k):
+        automate._stop_requested = True
+        return original(*a, **k)
+
+    scope.capture_to_fit = capture_then_stop
+    automate._execute_plan(None)
+    assert scope.captures == 1
+    assert scope.moves[-1] == 1234  # focuser remis où il était
