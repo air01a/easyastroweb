@@ -48,6 +48,10 @@
         "observationTime":"Date & heure d’observation"
     },
     "catalog": {
+        "emission_nebula":"Nébuleuse en émission",
+        "reflection_nebula":"Nébuleuse par réflexion",
+        "double_star":"Étoile double",
+        "satellite":"Satellite",
         "type":"type",
         "magnitude":"Magnitude",
         "status":"Statut",
