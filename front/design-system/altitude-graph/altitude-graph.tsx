@@ -90,7 +90,7 @@ const AltitudeChart: React.FC<AltitudeChartProps> = ({
           y,
           type: 'scatter',
           mode: 'lines+markers',
-          marker: { color: '#8884d8' },
+          marker: { color: '#38bdf8', size: 4 },
           name: 'Altitude',
           customdata: data.map((d) => [d.azimuth]),
           hovertemplate:
@@ -108,16 +108,17 @@ const AltitudeChart: React.FC<AltitudeChartProps> = ({
       }}
       layout={{
         autosize: true,
-        paper_bgcolor: '#a4a4a8',
-        plot_bgcolor: '#a4a4a8',
+        paper_bgcolor: 'rgba(0,0,0,0)',
+        plot_bgcolor: 'rgba(0,0,0,0)',
+        font: { color: '#cbd5e1' },
         dragmode: 'select',
         margin: { l: 60, r: 20, t: 20, b: 50 },
         xaxis: {
-          tickvals: x,
+          tickvals: x.filter((_, i) => i % 4 === 0),
           dtick: 2,
           rangeslider: { visible: false },
           showgrid: false,
-          ticktext: timeLabels,
+          ticktext: timeLabels.filter((_, i) => i % 4 === 0),
           title: { text: 'Temps' },
           range: xRange,
         },

@@ -29,8 +29,8 @@ export default function History({ refreshKey }: { refreshKey: number }) {
             return (
               <div
                 key={index}
-                className={`flex flex-col md:flex-row w-full items-center justify-between border-gray-200 text-black border rounded p-3 shadow ${
-                  isRunning ? "bg-green-500" : "bg-white"
+                className={`flex flex-col md:flex-row w-full items-center justify-between border-white/10 text-slate-200 border rounded p-3 shadow ${
+                  isRunning ? "bg-emerald-500/20" : "bg-slate-900/60"
                 }`}
               >
                 <div className="flex flex-col md:flex-row md:items-center md:gap-6 text-sm w-full">

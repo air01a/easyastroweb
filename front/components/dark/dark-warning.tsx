@@ -46,15 +46,14 @@ export default function DarkInfoPanel() {
   );
 
   return (
-    <div className="bg-gray-800 rounded-xl p-4 shadow-md mt-4 max-w-xl mb-4">
-      <h2 className="text-lg font-semibold mb-2">📦 {t('dark.library')}</h2>
+    <div className="mt-3">
 
       {loading ? (
         <p className="text-gray-100">{t('dark.loading')}</p>
       ) : (
         <>
           {camera.isCooled && !hasMatchingTemperature && (
-            <div className="bg-yellow-100 border-l-4 border-yellow-500 text-gray-100 p-3 rounded mb-4">
+            <div className="bg-amber-500/10 border border-amber-400/30 text-amber-200 p-3 rounded mb-4">
               ⚠️ {t('dark.noTemp')}
               ({camera.temperature}°C).
             </div>

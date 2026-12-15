@@ -19,7 +19,7 @@ export default function Plan() {
     },[]);
 
     return (
-        <div>
+        <div className="mx-auto w-full max-w-5xl py-4">
             <H1>Plan</H1>
             {planRunning===false && <PlanPage refresh={isRunning}/>}
             {planRunning===true && <RunningPlanPage refresh={isRunning} />}

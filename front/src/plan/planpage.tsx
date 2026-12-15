@@ -1,339 +1,204 @@
-"use client";
-import { useEffect, useState } from "react";
-import { getSelectedFromCatalog } from "../../lib/astro/catalog/catalog";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import Swal from "sweetalert2";
+import { LoaderCircle, Plus, Rocket } from "lucide-react";
+import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
+import type { DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useCatalogStore, useObserverStore } from "../../store/store";
-import type { CatalogItem } from '../../lib/astro/catalog/catalog.type';
-import { ObjectPlanificator } from '../../components/plan/objectplanificator';
-import type { ImageConfig } from "../../components/plan/plan.type";
 import { dateToNumber } from "../../lib/astro/astro-utils";
-import  Button  from "../../design-system/buttons/main";
 import { apiService } from "../../api/api";
-import { useTranslation } from 'react-i18next';
-import DarkInfoPanel from '../../components/dark/dark-warning'
-import History from "../../components/history/history"
+import type { DarkLibraryType } from "../../types/api.type";
+import type { ImageConfig } from "../../components/plan/plan.type";
+import Button from "../../design-system/buttons/main";
+import Card from "../../design-system/box/card";
+import DarkInfoPanel from "../../components/dark/dark-warning";
+import History from "../../components/history/history";
+import NightTimeline from "../../components/plan/night-timeline";
+import TargetCard from "../../components/plan/target-card";
+import { buildPlan, computeSchedule, formatDuration, formatHour, mergeTargets, targetSeconds } from "./plan-schedule";
+import type { PlanTarget } from "./plan-schedule";
 
-import {
-  DndContext,
-  closestCenter,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
+const DRAFT_KEY = "plan-draft"; // brouillon conservé en quittant la page (retour au catalogue)
+const DEFAULT_EXPOSURE = 30;
 
-import type {
-  DragEndEvent,
-} from '@dnd-kit/core';
+const loadDraft = (): PlanTarget[] => {
+  try {
+    const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "[]");
+    return Array.isArray(draft) ? draft : [];
+  } catch {
+    return [];
+  }
+};
 
-import type { PlanType } from '../../types/api.type'
+const uniqueSorted = (values: number[]) => Array.from(new Set(values)).sort((a, b) => a - b);
 
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
-import {
-  useSortable,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import Spacer from '../../components/plan/spacer';
-import { LoaderCircle } from "lucide-react";
-// Composant wrapper sortable pour chaque ObjectPlanificator
-function SortableObjectPlanificator({ 
-  id, 
-  index, 
-  item, 
-  sunrise, 
-  sunset, 
-  startDate,
-  initialConfig,
-  onUpdate,
-  gains,
-  expositions
-}: {
-  id: number;
-  index: number;
-  item: CatalogItem;
-  sunrise: Date;
-  sunset: Date;
-  startDate: number;
-  initialConfig: ImageConfig[];
-  gains: number[],
-  expositions: number[],
-  onUpdate: (index: number, config: ImageConfig[]) => void;
-}) {
+export default function PlanPage({ refresh }: { refresh: () => void }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { catalog, setSelected } = useCatalogStore();
+  const { sunRise, sunSet, camera, filterWheel } = useObserverStore();
+  const [targets, setTargets] = useState<PlanTarget[]>(loadDraft);
+  const [darks, setDarks] = useState<DarkLibraryType[]>([]);
+  const [isSending, setIsSending] = useState(false);
 
+  useEffect(() => {
+    apiService.getDarkForCamera(camera.id as string)
+      .then(setDarks)
+      .catch((error) => console.error("Erreur lors du chargement des darks :", error));
+  }, [camera.id]);
 
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id });
+  useEffect(() => {
+    if (catalog.length) setTargets((previous) => mergeTargets(previous, catalog.filter((item) => item.isSelected)));
+  }, [catalog]);
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
+  useEffect(() => {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(targets));
+  }, [targets]);
+
+  const items = useMemo(() => new Map(catalog.map((item) => [item.index, item])), [catalog]);
+  const visible = targets.filter((target) => items.has(target.index));
+
+  const sunset = dateToNumber(sunSet);
+  const sunriseHour = dateToNumber(sunRise);
+  const sunrise = sunriseHour <= sunset ? sunriseHour + 24 : sunriseHour;
+  const slots = computeSchedule(visible, items, sunset, sunrise);
+
+  const defaultGain = Number(camera.default_gain) || 0;
+  const expositions = uniqueSorted(darks.map((d) => d.exposition));
+  const gains = uniqueSorted([defaultGain, ...darks.map((d) => d.gain)]);
+  const wheelFilters = (filterWheel?.filters as string[] | undefined) ?? [];
+  const filters = wheelFilters.length ? wheelFilters : ["No Filter"];
+  const hasDark = (c: ImageConfig) => darks.some((d) => d.exposition === c.exposureTime && d.gain === c.gain);
+
+  const captures = visible.flatMap((target) => target.captures);
+  const invalid = captures.some((c) => !(c.imageCount > 0) || !(c.exposureTime > 0));
+  const end = slots.length ? slots[slots.length - 1].end : sunset;
+  const overrun = captures.length > 0 && end > sunrise;
+
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const updateTarget = (updated: PlanTarget) =>
+    setTargets((previous) => previous.map((target) => (target.index === updated.index ? updated : target)));
+
+  // Nouvelle série : copie de la dernière avec le filtre suivant (pratique en LRVB).
+  const addCapture = (target: PlanTarget) => {
+    const last = target.captures[target.captures.length - 1];
+    const id = Math.max(0, ...targets.flatMap((other) => other.captures.map((c) => c.id))) + 1;
+    const capture: ImageConfig = last
+      ? { ...last, id, focus: false, filter: filters[(filters.indexOf(last.filter) + 1) % filters.length] }
+      : { id, imageCount: 10, exposureTime: expositions[0] ?? DEFAULT_EXPOSURE, filter: filters[0], focus: false, gain: defaultGain };
+    updateTarget({ ...target, captures: [...target.captures, capture] });
   };
-  
+
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    setTargets((previous) => arrayMove(
+      previous,
+      previous.findIndex((target) => target.index === active.id),
+      previous.findIndex((target) => target.index === over.id),
+    ));
+  };
+
+  const run = async () => {
+    if (isSending) return;
+    if (overrun) {
+      const answer = await Swal.fire({
+        title: t("plan.overrunTitle"),
+        text: t("plan.overrunText", { end: formatHour(end), sunrise: formatHour(sunrise) }),
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonText: t("plan.launchAnyway"),
+        cancelButtonText: t("plan.cancel"),
+      });
+      if (!answer.isConfirmed) return;
+    }
+    setIsSending(true);
+    try {
+      await apiService.sendPlans(buildPlan(visible, items, sunset));
+      refresh();
+    } catch (error) {
+      console.error("Error sending plan", error);
+      Swal.fire({ title: t("plan.sendError"), icon: "error" });
+    } finally {
+      setIsSending(false);
+    }
+  };
+
   return (
-    <div 
-      ref={setNodeRef} 
-      style={{
-        ...style,
-        position: 'relative',
-        border: '1px solid #e2e8f0',
-        borderRadius: '8px',
-        padding: '8px',
-        marginBottom: '8px'
-      }}
-      {...attributes}
-    >
-      {/* Poignée de drag */}
-      <div 
-        {...listeners}
-        style={{
-          position: 'absolute',
-          left: 0,
-          top: 0,
-          bottom: 0,
-          width: '16px',
-          backgroundColor: '#f1f5f9',
-          cursor: 'grab',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderTopLeftRadius: '8px',
-          borderBottomLeftRadius: '8px',
-          touchAction: 'none'
-        }}
-        onMouseDown={(e) => e.currentTarget.style.cursor = 'grabbing'}
-        onMouseUp={(e) => e.currentTarget.style.cursor = 'grab'}
-      >
-        <svg width="8" height="20" viewBox="0 0 8 20" fill="none">
-          <circle cx="2" cy="4" r="1" fill="#666"/>
-          <circle cx="6" cy="4" r="1" fill="#666"/>
-          <circle cx="2" cy="10" r="1" fill="#666"/>
-          <circle cx="6" cy="10" r="1" fill="#666"/>
-          <circle cx="2" cy="16" r="1" fill="#666"/>
-          <circle cx="6" cy="16" r="1" fill="#666"/>
-        </svg>
-      </div>
-      
-      {/* Contenu avec marge pour la poignée */}
-      <div style={{ marginLeft: '24px' }}>
-        <ObjectPlanificator 
-          index={index} 
-          item={item} 
-          sunrise={sunrise} 
-          sunset={sunset} 
-          startDate={startDate}  
-          initialConfig={initialConfig}
-          gains={gains}
-          expositions={expositions}
-          onUpdate={onUpdate}
-        />
-      </div>
+    <div className="space-y-4">
+      {visible.length === 0 ? (
+        <Card className="text-center">
+          <p className="mb-4 text-slate-300">{t("plan.noTarget")}</p>
+          <Button onClick={() => navigate("/catalog")}>{t("plan.openCatalog")}</Button>
+        </Card>
+      ) : (
+        <>
+          <Card title={t("plan.night")} action={<span className="text-sm text-slate-400">{formatHour(sunset)} → {formatHour(sunrise)}</span>}>
+            <NightTimeline targets={visible} slots={slots} names={visible.map((target) => items.get(target.index)!.name)} sunset={sunset} sunrise={sunrise} />
+          </Card>
+
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <SortableContext items={visible.map((target) => target.index)} strategy={verticalListSortingStrategy}>
+              <div className="space-y-3">
+                {visible.map((target, position) => (
+                  <TargetCard
+                    key={target.index}
+                    position={position}
+                    target={target}
+                    item={items.get(target.index)!}
+                    slot={slots[position]}
+                    sunset={sunset}
+                    sunrise={sunrise}
+                    filters={filters}
+                    expositions={expositions}
+                    gains={gains}
+                    hasDark={hasDark}
+                    onChange={updateTarget}
+                    onAddCapture={() => addCapture(target)}
+                    onRemove={() => setSelected(target.index, false)}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+
+          <button type="button" onClick={() => navigate("/catalog")}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 py-3 text-sm text-slate-300 transition-colors hover:border-sky-400 hover:text-sky-300">
+            <Plus className="h-4 w-4" />{t("plan.addTarget")}
+          </button>
+
+          <div className="sticky bottom-14 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/95 px-4 py-3 shadow-2xl backdrop-blur">
+            <p className="text-sm tabular-nums">
+              {captures.length === 0 ? <span className="text-slate-400">{t("plan.nothingPlanned")}</span> : (
+                <>
+                  <span className="font-medium text-white">
+                    {captures.reduce((sum, c) => sum + c.imageCount, 0)} images · {formatDuration(visible.reduce((sum, target) => sum + targetSeconds(target), 0))}
+                  </span>
+                  <span className={overrun ? "text-rose-300" : "text-slate-400"}>
+                    {" · "}{t("plan.endsAt", { end: formatHour(end) })}{" · "}
+                    {t(overrun ? "plan.overrunBy" : "plan.remaining", { duration: formatDuration(Math.abs(sunrise - end) * 3600) })}
+                  </span>
+                </>
+              )}
+            </p>
+            <Button onClick={run} disabled={isSending || captures.length === 0 || invalid} className="flex items-center gap-2">
+              {isSending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />}
+              {isSending ? t("global.running") : t("plan.launch")}
+            </Button>
+          </div>
+        </>
+      )}
+
+      <details className="rounded-xl border border-white/10 bg-slate-900/60 px-4 py-3">
+        <summary className="cursor-pointer text-sm text-slate-300">{t("dark.library")}</summary>
+        <DarkInfoPanel />
+      </details>
+      <History refreshKey={0} />
     </div>
   );
-}
-
-export default function PlanPage({refresh}:{refresh: ()=>void}) {
-    const { catalog } = useCatalogStore()
-    const [localCatalog, setLocalCatalog] = useState<CatalogItem[]>([]);
-    const { sunRise, sunSet, camera } = useObserverStore();
-    const [settings, setSettings] = useState<ImageConfig[][]>([]);
-    const [ spacer, setSpacer] = useState<number[]>([])
-    const [startDates, setStartDates] = useState<{startDate:number, endDate:number}[]>([]);
-    const { t } = useTranslation();
-    const [defaultGain, setDefaultGain] = useState<number[]>([]);
-    const [defaultExpositions, setDefaultExpositions] = useState<number[]>([]);
-    const [isSending, setIsSending] = useState<boolean>(false);
-
-    useEffect(() => {
-      const fetchDarks = async () => {
-        try {
-          const data = await apiService.getDarkForCamera(camera.id as string);
-          let uniqueGains = Array.from(new Set(data.map(d => d.gain))).sort((a, b) => a - b).filter((gain)=> gain!=camera.default_gain as number);
-          const  uniqueExpositions = Array.from(new Set(data.map(d => d.exposition))).sort((a, b) => a - b);
-          uniqueGains=[camera.default_gain as number,...uniqueGains]
-          setDefaultGain(uniqueGains);
-          setDefaultExpositions(uniqueExpositions);
-
-        } catch (error) {
-          console.error("Erreur lors du chargement des darks :", error);
-        } 
-      };
-
-      fetchDarks();
-    }, []);
-
-
-    const sensors = useSensors(
-        useSensor(PointerSensor),
-        useSensor(KeyboardSensor, {
-            coordinateGetter: sortableKeyboardCoordinates,
-        })
-    );
-
-    const updateSettings = (index: number, config: ImageConfig[]) => {
-        const newSettings = [...settings];
-        newSettings[index] = config;
-        setSettings(newSettings);
-    }
-
-    const getDuration = (settings: ImageConfig[]) => {
-        if (!settings) return 0;
-        let newDuration = 0;
-        settings.forEach((item) => newDuration += item.exposureTime * item.imageCount)
-        return newDuration /= 3600;
-    }
-
-    const handleDragEnd = (event: DragEndEvent) => {
-        const { active, over } = event;
-        if (over && active.id !== over.id) {
-            const oldIndex = localCatalog.findIndex(item => item.index === active.id);
-            const newIndex = localCatalog.findIndex(item => item.index === over.id);
-
-            // Réorganiser le catalogue et les settings en même temps
-            const newLocalCatalog = arrayMove(localCatalog, oldIndex, newIndex);
-            const newSettings = arrayMove(settings, oldIndex, newIndex);
-            
-            setLocalCatalog(newLocalCatalog);
-            setSettings(newSettings);
-        }
-    }
-
-    useEffect(() => {
-        const getCatalog = async () => {
-            const local = (await getSelectedFromCatalog(catalog)).sort((a, b) => {
-                if (a.meridian && b.meridian) {
-                    return a.meridian.getTime() - b.meridian.getTime();
-                } else return 0;
-            });
-
-            setLocalCatalog(local);
-            setSpacer(new Array(local.length).fill(0));
-            setSettings(new Array(local.length).fill([]));
-        }
-
-        getCatalog();
-    }, [catalog]);
-
-    useEffect(() => {
-        let startDate = dateToNumber(sunSet);
-
-        const newStartDates: {startDate: number, endDate: number}[] = [];
-
-        for (let i = 0; i < settings.length; i++) {
-            const duration = spacer[i]/3600+getDuration(settings[i]);
-            newStartDates[i] = {startDate: (startDate+spacer[i]/3600) % 24, endDate: (startDate + duration+spacer[i]/3600) % 24}
-            startDate += duration % 24;
-        }
-        setStartDates(newStartDates);
-    }, [settings])
-
-    const addSpacer = (id: number, value: number) => {
-        const newSpacer = [...spacer];
-        newSpacer[id] = value;
-        setSpacer(newSpacer);
-        setSettings([...settings])
-    }
-
-    const run = async () => {
-      if (isSending) return; 
-      const plan : PlanType[] = [];
-      let start=dateToNumber(sunSet);
-      setIsSending(true);
-      settings.forEach((element, index) => {
-        start+=spacer[index]/3600;
-        element.forEach((capture) =>{
-          const expo = capture.exposureTime;
-          const nExpo = capture.imageCount;
-          const object = localCatalog[index].name;
-          const ra = localCatalog[index].ra;
-          const dec = localCatalog[index].dec;
-          const filter = capture.filter;
-          const focus = capture.focus;
-          const gain = capture.gain;
-          plan.push({
-              start,
-              expo,
-              nExpo,
-              ra,
-              dec,
-              filter,
-              object,
-              focus,
-              gain
-          });
-          start+=expo*nExpo / 3600;
-        });
-      });
-      try {
-        await apiService.sendPlans(plan);
-        refresh();
-      } catch {
-        console.log("Error sending plan :( ")
-      } finally {
-        setIsSending(false);
-      }
-    }
-
-    return (
-        <div>
-            <div className="flex items-center justify-center">
-              <DarkInfoPanel />
-            </div>
-            <DndContext 
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd}
-            >
-                <SortableContext 
-                    items={localCatalog.map(item => item.index)}
-                    strategy={verticalListSortingStrategy}
-                >
-                    {localCatalog.map((item, index) => (
-                        <div>
-                            <Spacer initialValue={0} onUpdate={addSpacer} id={index} />
-
-                            <SortableObjectPlanificator
-                                key={item.index}
-                                id={item.index}
-                                index={index}
-                                item={item}
-                                sunrise={sunRise}
-                                sunset={sunSet}
-                                gains={defaultGain}
-                                expositions={defaultExpositions}
-                                startDate={startDates[index] ? startDates[index].startDate : 14}
-                                initialConfig={settings.length>index?settings[index]:[]}
-                                onUpdate={updateSettings}
-                            />
-                        </div>
-                    ))}
-                </SortableContext>
-            </DndContext>
-            <div className="flex items-center justify-center">
-                <Button onClick={() => run()} disabled={isSending}>
-                  {isSending ? (
-                    <span className="flex items-center gap-2">
-                      <LoaderCircle className="animate-spin w-4 h-4" />
-                      {t('global.running')} {/* ou un texte comme "En cours..." */}
-                    </span>
-                  ) : (
-                    t('global.run')
-                  )
-                  }
-                </Button>
-            </div>
-
-              <History refreshKey={0}/>
-        </div>
-    )
 }
