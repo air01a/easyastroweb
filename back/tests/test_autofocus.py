@@ -362,3 +362,17 @@ def test_best_position_is_never_outside_the_measured_range():
     noisy = _measures(35700, 250, [1.355, 1.389, 1.447, 1.31, 1.39, 1.312, 1.412, 1.377, 1.327])
     best, _, _ = AutoFocusLib().calculate_best_focus(noisy)
     assert best is None or 35700 <= best <= 37700
+
+
+def test_refinement_stops_when_noise_hides_the_curve():
+    # Session réelle : FWHM ~0,4 px au foyer et poses très dispersées ; l'affinage
+    # enchaînait 5 balayages (116 mesures) car le bruit dépassait toujours le seuil de 20 %.
+    pairs = {30768: (.95, .98), 32268: (.86, .80), 33768: (.87, .28), 35268: (.42, .50), 36768: (.27, .37),
+             38268: (.57, .62), 39768: (.49, .57), 41268: (.71, .66), 42768: (.90, .91)}
+    sweep = [{"focus_position": p, "fwhm": f, "num_stars": 50, "valid": True} for p, v in pairs.items() for f in v]
+    assert not AutoFocusLib().worth_refining(sweep, 3000)
+
+
+def test_refinement_continues_on_a_wide_clean_curve():
+    sweep = _measures(15461, 4281, [6.21, 4.55, 3.22, 2.24, 1.60, 1.44, 1.63, 2.32, 3.30])
+    assert AutoFocusLib().worth_refining(sweep, 8562)

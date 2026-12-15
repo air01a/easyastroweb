@@ -207,6 +207,22 @@ class AutoFocusLib:
         half = len(fwhm) // 2
         return 'lower' if fwhm[:half].mean() < fwhm[-half:].mean() else 'higher'
 
+    def worth_refining(self, measurements: List[Dict[str, Any]], half_width: float) -> bool:
+        """Un balayage resserré à ±half_width montrerait-il encore une courbe, ou seulement du bruit ?
+
+        Remontée attendue aux bords (parabole ajustée) comparée à la dispersion des mesures.
+        """
+        valid = [m for m in measurements if m['valid']]
+        if len(valid) < 5:
+            return False
+        x = np.array([m['focus_position'] for m in valid], dtype=float)
+        y = np.array([m['fwhm'] for m in valid], dtype=float)
+        x -= x.mean()
+        coefficients = np.polyfit(x, y, 2)
+        noise = np.std(y - np.polyval(coefficients, x), ddof=3)
+        rise = coefficients[0] * half_width ** 2
+        return bool(rise > max(3 * noise, 2 * FLAT_CURVE_VARIATION * y.min()))
+
     def publish_result(self, result: Dict[str, Any]) -> None:
         """Résultat lu par le front ; la présence de best_position termine l'autofocus."""
         telescope_state.last_focus[1] = result

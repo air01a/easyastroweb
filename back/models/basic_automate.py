@@ -10,11 +10,11 @@ from ws.websocket_manager import ws_manager
 from models.state import telescope_state
 
 from abc import ABC, abstractmethod
-from services.focuser import AutoFocusLib, FLAT_CURVE_VARIATION
+from services.focuser import AutoFocusLib
 from services.focus_search import bracket_focus, focus_limits
 from models.constants import AUTOMATE_STEP
 
-MAX_REFINE_SWEEPS = 5
+MAX_REFINE_SWEEPS = 3
 REFINE_INTERVALS = 8  # positions par balayage d'affinage, moins une
 REFINE_WINDOW = REFINE_INTERVALS // 2  # ajustement sur tout le balayage d'affinage
 
@@ -231,8 +231,7 @@ class BasicAutomate(threading.Thread, ABC):
             if best is None or min(curve, key=curve.get) in (min(curve), max(curve)):
                 break
             final = measurements
-            near = [f for p, f in curve.items() if abs(p - best) <= 2 * step]
-            if step <= focuser_step or (max(near) - min(near)) / min(near) < 2 * FLAT_CURVE_VARIATION:
+            if step <= focuser_step or not self.autofocus.worth_refining(measurements, 2 * step):
                 break
             low, high = max(best - 2 * step, limits[0]), min(best + 2 * step, limits[1])
         return final
