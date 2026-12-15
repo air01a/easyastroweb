@@ -21,9 +21,9 @@ const samplesDuring = (data: AltitudeGraphType, start: number, end: number) => {
   return data.slice(Math.floor(at(start)), Math.ceil(at(end)) + 1);
 };
 
-/** Créneau de chaque objet, enchaînés à partir du coucher du soleil. */
-export function computeSchedule(targets: PlanTarget[], items: Map<number, CatalogItem>, sunset: number, sunrise: number): Slot[] {
-  let cursor = sunset;
+/** Créneau de chaque objet, enchaînés à partir de l'heure de départ. */
+export function computeSchedule(targets: PlanTarget[], items: Map<number, CatalogItem>, planStart: number, sunrise: number): Slot[] {
+  let cursor = planStart;
   return targets.map((target) => {
     const start = cursor + target.delay / 3600;
     const end = start + targetSeconds(target) / 3600;
@@ -52,8 +52,8 @@ export function mergeTargets(previous: PlanTarget[], selected: CatalogItem[]): P
   return [...kept, ...added];
 }
 
-export function buildPlan(targets: PlanTarget[], items: Map<number, CatalogItem>, sunset: number): PlanType[] {
-  let start = sunset;
+export function buildPlan(targets: PlanTarget[], items: Map<number, CatalogItem>, planStart: number): PlanType[] {
+  let start = planStart;
   return targets.flatMap((target) => {
     const item = items.get(target.index);
     start += target.delay / 3600;
@@ -68,6 +68,9 @@ export function buildPlan(targets: PlanTarget[], items: Map<number, CatalogItem>
     });
   });
 }
+
+/** Heure d'horloge vers heure continue de la nuit : le matin compte comme le lendemain. */
+export const toNightHour = (hour: number) => (hour < 12 ? hour + 24 : hour);
 
 export const formatHour = (hour: number) => {
   const minutes = Math.round(hour * 60) % 1440;

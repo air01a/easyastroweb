@@ -17,10 +17,11 @@ import DarkInfoPanel from "../../components/dark/dark-warning";
 import History from "../../components/history/history";
 import NightTimeline from "../../components/plan/night-timeline";
 import TargetCard from "../../components/plan/target-card";
-import { buildPlan, computeSchedule, formatDuration, formatHour, mergeTargets, targetSeconds } from "./plan-schedule";
+import { buildPlan, computeSchedule, formatDuration, formatHour, mergeTargets, targetSeconds, toNightHour } from "./plan-schedule";
 import type { PlanTarget } from "./plan-schedule";
 
 const DRAFT_KEY = "plan-draft"; // brouillon conservé en quittant la page (retour au catalogue)
+const START_KEY = "plan-start"; // sessionStorage : ne doit pas resservir la nuit suivante
 const DEFAULT_EXPOSURE = 30;
 
 const loadDraft = (): PlanTarget[] => {
@@ -40,6 +41,11 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
   const { catalog, setSelected } = useCatalogStore();
   const { sunRise, sunSet, camera, filterWheel } = useObserverStore();
   const [targets, setTargets] = useState<PlanTarget[]>(loadDraft);
+  // null : automatique (crépuscule, ou maintenant si la nuit a déjà commencé)
+  const [chosenStart, setChosenStart] = useState<number | null>(() => {
+    const saved = sessionStorage.getItem(START_KEY);
+    return saved ? Number(saved) : null;
+  });
   const [darks, setDarks] = useState<DarkLibraryType[]>([]);
   const [isSending, setIsSending] = useState(false);
 
@@ -57,13 +63,20 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
     localStorage.setItem(DRAFT_KEY, JSON.stringify(targets));
   }, [targets]);
 
+  useEffect(() => {
+    if (chosenStart === null) sessionStorage.removeItem(START_KEY);
+    else sessionStorage.setItem(START_KEY, String(chosenStart));
+  }, [chosenStart]);
+
   const items = useMemo(() => new Map(catalog.map((item) => [item.index, item])), [catalog]);
   const visible = targets.filter((target) => items.has(target.index));
 
   const sunset = dateToNumber(sunSet);
   const sunriseHour = dateToNumber(sunRise);
   const sunrise = sunriseHour <= sunset ? sunriseHour + 24 : sunriseHour;
-  const slots = computeSchedule(visible, items, sunset, sunrise);
+  const now = toNightHour(dateToNumber(new Date()));
+  const planStart = chosenStart ?? (now > sunset && now < sunrise ? now : sunset);
+  const slots = computeSchedule(visible, items, planStart, sunrise);
 
   const defaultGain = Number(camera.default_gain) || 0;
   const expositions = uniqueSorted(darks.map((d) => d.exposition));
@@ -74,7 +87,7 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
 
   const captures = visible.flatMap((target) => target.captures);
   const invalid = captures.some((c) => !(c.imageCount > 0) || !(c.exposureTime > 0));
-  const end = slots.length ? slots[slots.length - 1].end : sunset;
+  const end = slots.length ? slots[slots.length - 1].end : planStart;
   const overrun = captures.length > 0 && end > sunrise;
 
   const sensors = useSensors(
@@ -119,7 +132,7 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
     }
     setIsSending(true);
     try {
-      await apiService.sendPlans(buildPlan(visible, items, sunset));
+      await apiService.sendPlans(buildPlan(visible, items, planStart));
       refresh();
     } catch (error) {
       console.error("Error sending plan", error);
@@ -138,8 +151,24 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
         </Card>
       ) : (
         <>
-          <Card title={t("plan.night")} action={<span className="text-sm text-slate-400">{formatHour(sunset)} → {formatHour(sunrise)}</span>}>
-            <NightTimeline targets={visible} slots={slots} names={visible.map((target) => items.get(target.index)!.name)} sunset={sunset} sunrise={sunrise} />
+          <Card title={t("plan.night")} action={
+            <div className="flex flex-wrap items-center justify-end gap-2 text-sm text-slate-400">
+              <label className="flex items-center gap-2">
+                {t("plan.startAt")}
+                <input type="time" value={formatHour(planStart)}
+                  onChange={(e) => {
+                    const [h, m] = e.target.value.split(":").map(Number);
+                    setChosenStart(e.target.value ? toNightHour(h + m / 60) : null);
+                  }}
+                  className="rounded-lg border border-white/20 bg-slate-800 px-2 py-1 text-white [color-scheme:dark] focus:border-sky-400 focus:outline-none" />
+              </label>
+              <button type="button" className="rounded-lg px-2 py-1 text-sky-300 hover:bg-white/10" onClick={() => setChosenStart(now)}>{t("plan.now")}</button>
+              {chosenStart !== null && (
+                <button type="button" className="rounded-lg px-2 py-1 text-sky-300 hover:bg-white/10" onClick={() => setChosenStart(null)}>{t("plan.auto")}</button>
+              )}
+            </div>
+          }>
+            <NightTimeline targets={visible} slots={slots} names={visible.map((target) => items.get(target.index)!.name)} sunset={Math.min(sunset, planStart)} sunrise={sunrise} />
           </Card>
 
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>

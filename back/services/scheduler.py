@@ -5,6 +5,7 @@ from models.state import telescope_state
 from utils.logger import logger
 from services.configurator import CONFIG
 from utils.calcul import get_solver, get_slew_error
+from utils.plan_time import plan_midnight, start_datetime
 from pathlib import Path
 #from imageprocessing.stacker.fitsstacker import Config, LiveStacker
 from imageprocessing.fitsprocessor import FitsImageManager
@@ -90,6 +91,7 @@ class Scheduler(BasicAutomate):
 
     def _execute_plan(self, plan: list[Observation]):
         plan = sorted(self.plan, key=lambda obs: obs.start)
+        midnight = plan_midnight(plan, datetime.now())
         self.history.add_plan(plan)
         self.is_running=True
 
@@ -105,15 +107,7 @@ class Scheduler(BasicAutomate):
                 logger.info("[SCHEDULER] - Changing filter")
                 self.telescope_interface.change_filter(obs.filter)
 
-            now = datetime.now()
-            start_hour = int(obs.start)
-            start_minute = int((obs.start - start_hour) * 60)
-            start_second = int((((obs.start - start_hour) * 60) - start_minute) * 60)
-            start_time = datetime(
-                year=now.year, month=now.month, day=now.day,
-                hour=start_hour, minute=start_minute, second=start_second,
-            )
-
+            start_time = start_datetime(midnight, obs.start)
             wait_seconds = (start_time - datetime.now()).total_seconds() if not CONFIG["global"].get("mode_debug", False) else 0
 
 
@@ -128,23 +122,7 @@ class Scheduler(BasicAutomate):
                     waited += 1
 
             self.captures_done = 0
-            next_time = None
-
-            if i + 1 < len(plan):
-                inc = 0
-
-                next_obs = plan[i + 1]
-                if next_obs.start>24:
-                    if datetime.now().hour > 12:
-                        inc = 1
-                    next_obs.start = next_obs.start - 24
-                next_hour = int(next_obs.start)
-                next_minute = int((next_obs.start - next_hour) * 60)
-                next_second = int((((next_obs.start - next_hour) * 60) - next_minute) * 60)
-                next_time = datetime(
-                    year=now.year, month=now.month, day=now.day+inc,
-                    hour=next_hour, minute=next_minute, second=next_second,
-                )
+            next_time = start_datetime(midnight, plan[i + 1].start) if i + 1 < len(plan) else None
 
             if CONFIG["telescope"].get("has_focuser", False) and (not telescope_state.is_focused or obs.focus):
                 logger.info("[SCHEDULER] - FOCUS process")
@@ -182,7 +160,7 @@ class Scheduler(BasicAutomate):
                         logger.error("[SCHEDULER] - Failed to slew to target")
                         self.set_status("Critical error, impossible to slew", "SCHEDULER", "STATUS")
                         if next_time:
-                            time.sleep(min(60*5,next_time - datetime.now()))
+                            time.sleep(min(60*5, max(0, (next_time - datetime.now()).total_seconds())))
                         
                         continue
                     self.has_to_slew = False

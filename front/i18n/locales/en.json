@@ -1,5 +1,8 @@
 {
     "plan": {
+        "startAt": "Start",
+        "now": "Now",
+        "auto": "Auto",
         "history": "Plan history",
         "target": "target",
         "start": "Start",

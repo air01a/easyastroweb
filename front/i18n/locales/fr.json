@@ -84,6 +84,9 @@
         "validDelay":"OK"
     },
     "plan" : {
+        "startAt":"Départ",
+        "now":"Maintenant",
+        "auto":"Auto",
         "move":"Déplacer",
         "refocus":"Refaire le focus",
         "noDark":"pas de dark",
