@@ -42,7 +42,7 @@ const ObservatoryConfig = () => {
 
 
     const changeObservatory = async (observatory : ConfigItems) =>{
-        apiService.setCurrentObservatory(observatory.name as string);
+        await apiService.setCurrentObservatory(observatory.id as string);
         const dateSunset= getNextSunsetDate(observatory.latitude as number,observatory.longitude as number,true)?.date||new Date();
         const dateSunrise= getNextSunriseDate(observatory.latitude as number,observatory.longitude as number,false)?.date||new Date();
         initializeObserver(telescope, observatory, dateSunset, dateSunset, dateSunrise);

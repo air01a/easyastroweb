@@ -168,7 +168,7 @@ async def delete_telescope_config(filepath: Path, telescope_config: List[Dict[st
                 if len(current_config) > 1:
                     del current_config[index]
                 if telescope_config["id"]==CONFIG[type]['id']:
-                    set_default_telescope_config(current_config[0]["id"],type, filepath)
+                    await set_default_telescope_config(current_config[0]["id"],type, filepath)
                     
                 break
         await write_json(filepath, current_config)
@@ -179,9 +179,12 @@ async def delete_telescope_config(filepath: Path, telescope_config: List[Dict[st
 
 
 async def set_default_telescope_config(item: str, type: str, filepath: Path):
-    global CONFIG
+    """Sélectionne un élément enregistré ; KeyError (et rien ne change) si son id est inconnu."""
+    selected = find_item_from_id(item, await get_telescope_config(filepath))
+    if selected is None:
+        raise KeyError(item)
     await change_default(type, item)
-    CONFIG[type] = find_item_from_id(item, await get_telescope_config(filepath))
+    CONFIG[type] = selected
 
 
 async def get_default() -> Dict[str, ConfigAllowedValue]:

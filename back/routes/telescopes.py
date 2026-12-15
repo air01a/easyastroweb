@@ -45,5 +45,8 @@ async def get_current_camera() -> Dict[str, Any]:
 @router.put("/current")
 async def api_set_current_camera(telescope: str = Body(..., embed=True)):
     """Set the current filterwheel configuration."""
-    await set_default_telescope_config(telescope, "telescope", TELESCOPE_SCHEMA_PATH)
+    try:
+        await set_default_telescope_config(telescope, "telescope", TELESCOPE_PATH)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Unknown telescope: {telescope}")
     return telescope
