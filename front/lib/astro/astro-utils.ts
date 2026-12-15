@@ -211,9 +211,7 @@ export function raToHour(coord: number) {
 }
 
 export function decToAngle(coord:number) {
-  const angle = Math.floor(coord);
-  const minutes = Math.floor((coord - angle) * 60);
-  const secondes = Math.floor((coord - angle - minutes/60)*3600)
-  return `${angle}°${String(minutes).padStart(2, '0')}'${String(secondes).padStart(2, '0')}"`
-
+  const total = Math.round(Math.abs(coord) * 3600); // signe à part : Math.floor(-5.4) donnait -6°
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${coord < 0 ? '-' : ''}${Math.floor(total / 3600)}°${pad(Math.floor(total / 60) % 60)}'${pad(total % 60)}"`;
 }
