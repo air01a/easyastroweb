@@ -28,6 +28,18 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="session")
 def indi_server(tmp_path_factory):
+    """Serveur commun à tous les tests."""
+    yield from _run_indi_server(tmp_path_factory)
+
+
+@pytest.fixture(scope="module")
+def own_indi_server(tmp_path_factory):
+    """Serveur réservé au module : l'horloge, le site et les synchros de la monture
+    simulée restent en place d'un test à l'autre et fausseraient le méridien."""
+    yield from _run_indi_server(tmp_path_factory)
+
+
+def _run_indi_server(tmp_path_factory):
     """indiserver + simulateurs sur un port libre ; sauté si INDI n'est pas installé."""
     if shutil.which("indiserver") is None or any(shutil.which(s) is None for s in SIMULATORS):
         pytest.skip("indiserver ou simulateurs INDI absents")

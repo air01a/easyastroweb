@@ -1,0 +1,15 @@
+{
+    "driver": "indi",
+    "alpaca": {
+        "host": "localhost",
+        "port": 11111
+    },
+    "indi": {
+        "host": "localhost",
+        "port": 7624,
+        "telescope": "Telescope Simulator",
+        "camera": "CCD Simulator",
+        "focuser": "Focuser Simulator",
+        "filterwheel": "CCD Simulator"
+    }
+}

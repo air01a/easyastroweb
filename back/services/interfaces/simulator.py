@@ -350,6 +350,9 @@ class SimulatorTelescope(TelescopeInterface):
     def telescope_set_tracking(self, rate: int):
         pass
 
+    def telescope_stop_tracking(self) -> bool:
+        return True
+
     def get_ccd_temperature(self) -> int:
         """
         Simulate CCD temperature stabilization toward target temperature.

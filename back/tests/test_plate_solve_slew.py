@@ -45,6 +45,7 @@ class FakeInterface:
     def __init__(self):
         self.syncs = []
         self.slews = []
+        self.tracking = True
 
     def filter_wheel_connect(self):
         return False
@@ -56,6 +57,7 @@ class FakeInterface:
         pass
 
     def slew_to_target(self, ra, dec):
+        assert self.tracking, "une monture ASCOM refuse de pointer si le suivi est coupé"
         self.slews.append((ra, dec))
 
     def sync_to_coordinates(self, ra, dec):
@@ -65,6 +67,7 @@ class FakeInterface:
         return None
 
     def telescope_set_tracking(self, rate):
+        self.tracking = True
         return True
 
 
@@ -105,4 +108,11 @@ def test_target_reached_on_first_slew_stops_the_loop(automate):
     automate.solver = FakeSolver([(5.5, 20.01)])
     assert automate.slew_to_target(5.5, 20.0) is True
     assert automate.telescope_interface.syncs == [(5.5, 20.01)]
+    assert len(automate.telescope_interface.slews) == 1
+
+
+def test_tracking_is_enabled_before_slewing(automate):
+    automate.telescope_interface.tracking = False  # coupé par un plan ou par l'assistant précédent
+    automate.solver = FakeSolver([(5.5, 20.0)])
+    automate.slew_to_target(5.5, 20.0)
     assert len(automate.telescope_interface.slews) == 1

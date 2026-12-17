@@ -1,5 +1,5 @@
 // services/api.ts
-import type { PlanType, SavedPlan, DarkLibraryType, DarkLibraryProcessType, PlansHistory, ImageSettings, FhwmType, FwhmResults, DriverConfig, DriverTestResult, IndiDevices} from "../types/api.type";
+import type { PlanType, SavedPlan, DarkLibraryType, DarkLibraryProcessType, PlansHistory, ImageSettings, FhwmType, FwhmResults, DriverConfig, DriverTestResult, IndiDevices, PolarStatus} from "../types/api.type";
 import type { ConfigItems } from "../store/config.type";
 import type {Field} from '../types/dynamicform.type'
 
@@ -435,6 +435,19 @@ export class ApiService {
     });
   }
 
+
+  async getPolarStatus(): Promise<PolarStatus> {
+    return this.request<PolarStatus>('/polar', { method: 'GET' });
+  }
+
+  async startPolar(exposure: number): Promise<PolarStatus> {
+    return this.request<PolarStatus>('/polar/start', { method: 'POST', body: JSON.stringify({ exposure }) });
+  }
+
+  // Fléchées : passées telles quelles à un gestionnaire d'action.
+  measurePolar = () => this.request<PolarStatus>('/polar/measure', { method: 'POST' });
+
+  stopPolar = () => this.request<PolarStatus>('/polar/stop', { method: 'POST' });
 
   async getOperationStatus(): Promise<number> {
     return this.request<number>('/status/operation_status',

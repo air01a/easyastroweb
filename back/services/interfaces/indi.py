@@ -22,6 +22,8 @@ from utils.calcul import j2000_to_date
 from utils.logger import logger
 
 SLEW_TIMEOUT = 300.0
+# Monture déjà sur la cible : délai laissé au pilote pour annoncer un mouvement (Busy).
+MOVE_START_TIMEOUT = 5.0
 FOCUS_TIMEOUT = 180.0
 FILTER_TIMEOUT = 60.0
 COMMAND_TIMEOUT = 15.0
@@ -174,14 +176,15 @@ class IndiTelescope(TelescopeInterface):
 
     # --------------------------------------------------------------- monture
 
-    def _goto(self, mode: str, ra: float, dec: float, timeout: float) -> bool:
+    def _goto(self, mode: str, ra: float, dec: float, timeout: float, j2000: bool = True) -> bool:
         if not self._require(self.telescope, "Monture"):
             return False
         try:
             dev, prop = self.telescope, "EQUATORIAL_EOD_COORD"
             # L'application travaille en J2000 (catalogue, plate-solving), cette propriété
             # attend les coordonnées de la date : jusqu'à 0,4° d'écart en 2026.
-            ra, dec = j2000_to_date(ra, dec)
+            if j2000:
+                ra, dec = j2000_to_date(ra, dec)
             self._command(dev, "ON_COORD_SET", "switch", [mode], COMMAND_TIMEOUT)
             if mode == "SYNC":
                 state = self._command(dev, prop, "number", {"RA": ra, "DEC": dec}, timeout)
@@ -193,12 +196,23 @@ class IndiTelescope(TelescopeInterface):
                     d_ra = abs(p.values.get("RA", -99) - ra) % 24.0
                     return min(d_ra, 24.0 - d_ra) < 0.01 and abs(p.values.get("DEC", -999) - dec) < 0.1
 
+                current = self.client.get_property(dev, prop)
+                # Recentrage ou retournement au méridien : la position annoncée est déjà
+                # la bonne, elle ne dit donc pas si le mouvement a eu lieu.
+                on_target = current is not None and near(current)
                 since = self.client.mark(dev, prop)
                 busy_before = self.client.busy_count(dev, prop)
                 self.client.set_number(dev, prop, {"RA": ra, "DEC": dec})
                 started = lambda: self.client.busy_count(dev, prop) > busy_before  # noqa: E731
+                if on_target:
+                    def answered() -> bool:
+                        p = self.client.get_property(dev, prop)
+                        return started() or (p.gen > since and p.state == "Alert")
+
+                    if not self.client.wait_for(answered, MOVE_START_TIMEOUT):
+                        return self.client.is_connected()  # rien à faire, la monture n'a pas bougé
                 state = self.client.wait_update(
-                    dev, prop, since, timeout, until=lambda p: started() or near(p)
+                    dev, prop, since, timeout, until=lambda p: started() or (near(p) and not on_target)
                 )
             if state not in ("Ok", "Idle"):
                 logger.error(f"[TELESCOPE] - {mode} vers {ra}/{dec} : état {state}")
@@ -211,6 +225,9 @@ class IndiTelescope(TelescopeInterface):
     def slew_to_target(self, ra: float, dec: float):
         # TRACK : la monture pointe puis suit la cible.
         return self._goto("TRACK", ra, dec, SLEW_TIMEOUT)
+
+    def slew_to_mount_coordinates(self, ra: float, dec: float):
+        return self._goto("TRACK", ra, dec, SLEW_TIMEOUT, j2000=False)
 
     def sync_to_coordinates(self, ra: float, dec: float) -> bool:
         return self._goto("SYNC", ra, dec, COMMAND_TIMEOUT)
@@ -238,6 +255,20 @@ class IndiTelescope(TelescopeInterface):
         except Exception as e:
             logger.error(f"[TELESCOPE] - Error setting tracking: {e}")
             return False
+
+    def telescope_stop_tracking(self) -> bool:
+        if not self._require(self.telescope, "Monture"):
+            return False
+        state = self._command(self.telescope, "TELESCOPE_TRACK_STATE", "switch", ["TRACK_OFF"], COMMAND_TIMEOUT)
+        return state in ("Ok", "Idle")
+
+    def get_pier_side(self) -> Optional[str]:
+        if not self._ready(self.telescope):
+            return None
+        for element, side in (("PIER_EAST", "east"), ("PIER_WEST", "west")):
+            if self.client.get_value(self.telescope, "TELESCOPE_PIER_SIDE", element):
+                return side
+        return None
 
     def sync_location(self, latitude: float, longitude: float, elevation: float):
         try:

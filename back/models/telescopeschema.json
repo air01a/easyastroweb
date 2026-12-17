@@ -36,6 +36,20 @@
     "defaultValue": false
   },
   {
+    "fieldName": "meridian_flip",
+    "description": "Meridian flip (German equatorial mount, experimental)",
+    "fieldType": "CHECKBOX",
+    "varType": "BOOL",
+    "defaultValue": false
+  },
+  {
+    "fieldName": "meridian_delay",
+    "description": "Minutes to wait after the meridian before flipping (0 to 60)",
+    "fieldType": "INPUT",
+    "varType": "INT",
+    "defaultValue": 5
+  },
+  {
     "fieldName": "has_focuser",
     "description": "Telescope has focuser",
     "fieldType": "CHECKBOX",

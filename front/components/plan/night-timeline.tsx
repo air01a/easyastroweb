@@ -14,8 +14,10 @@ type Drag = {
 };
 
 /** La nuit : un bloc par objet (à glisser), un segment par série (tirer son bord droit change son nombre d'images). */
-export default function NightTimeline({ targets, slots, names, sunset, sunrise, onChange }: {
+export default function NightTimeline({ targets, slots, meridians, flipDelay, names, sunset, sunrise, onChange }: {
   targets: PlanTarget[]; slots: Slot[]; names: string[]; sunset: number; sunrise: number;
+  /** Heure où chaque objet franchit le méridien (null : pas de retournement), et attente ensuite en minutes. */
+  meridians: (number | null)[]; flipDelay: number;
   onChange: (targets: PlanTarget[]) => void;
 }) {
   const { t } = useTranslation();
@@ -73,6 +75,7 @@ export default function NightTimeline({ targets, slots, names, sunset, sunrise, 
 
   const active = drag?.position ?? focused;
   const slot = active !== null ? slots[active] : undefined;
+  const meridian = active !== null ? meridians[active] : null;
   const captures = active !== null ? targets[active]?.captures ?? [] : [];
   const resized = drag && drag.series !== null ? captures[drag.series] : undefined;
   const images = resized ? `${resized.filter} : ${resized.imageCount} images` : `${captures.reduce((sum, c) => sum + c.imageCount, 0)} images`;
@@ -116,6 +119,13 @@ export default function NightTimeline({ targets, slots, names, sunset, sunrise, 
             ))}
           </div>
         ))}
+        {meridians.map((hour, i) => hour !== null && (
+          <div
+            key={targets[i].index}
+            className="pointer-events-none absolute inset-y-0 z-20 border-l-2 border-dashed border-amber-300"
+            style={{ left: `${percent(hour)}%` }}
+          />
+        ))}
       </div>
       <div className="relative mt-1 h-4 text-xs text-slate-400">
         <span className="absolute left-0">{formatHour(sunset)}</span>
@@ -131,6 +141,7 @@ export default function NightTimeline({ targets, slots, names, sunset, sunrise, 
               `${formatHour(slot.start)} → ${formatHour(slot.end)}`,
               images,
               slot.minAltitude !== null && t("plan.minAltitude", { altitude: slot.minAltitude }),
+              meridian !== null && t("plan.meridianFlip", { time: formatHour(meridian + flipDelay / 60) }),
               slot.masked && t("plan.warnMasked"),
               slot.pastSunrise && t("plan.warnSunrise"),
             ].filter(Boolean).join(" · ")

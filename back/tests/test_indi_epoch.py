@@ -31,6 +31,7 @@ def test_mount_receives_coordinates_of_the_date(monkeypatch, command):
     class Client:
         def mark(self, *a): return 0
         def busy_count(self, *a): return 0
+        def get_property(self, *a): return None
         def set_number(self, dev, prop, values): sent.append(values)
         def wait_update(self, *a, **k): return "Ok"
 
@@ -45,3 +46,23 @@ def test_mount_receives_coordinates_of_the_date(monkeypatch, command):
     assert getattr(mount, command)(3.79, 24.1167) is True
     expected = j2000_to_date(3.79, 24.1167)
     assert (sent[0]["RA"], sent[0]["DEC"]) == pytest.approx(expected, abs=1e-5)
+
+
+def test_mount_coordinates_are_sent_unchanged(monkeypatch):
+    # Alignement polaire : la déclinaison de la monture ne doit pas bouger du tout.
+    sent = []
+    mount = indi.IndiTelescope.__new__(indi.IndiTelescope)
+    mount.telescope = "Telescope Simulator"
+
+    class Client:
+        def mark(self, *a): return 0
+        def busy_count(self, *a): return 0
+        def get_property(self, *a): return None
+        def set_number(self, dev, prop, values): sent.append(values)
+        def wait_update(self, *a, **k): return "Ok"
+
+    mount.client = Client()
+    monkeypatch.setattr(mount, "_require", lambda *a: True)
+    monkeypatch.setattr(mount, "_command", lambda *a, **k: "Ok")
+    assert mount.slew_to_mount_coordinates(3.79, 24.1167) is True
+    assert sent == [{"RA": 3.79, "DEC": 24.1167}]

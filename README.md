@@ -44,6 +44,8 @@ Work in progress
   - Autofocus (if supported by the hardware), with a live focus curve and the images taken during the run.
   - Plate solving for mount synchronization, with [ASTAP](https://www.hnsky.org/astap.htm) or Seiza (no external program needed).
   - Slewing to targets and automated imaging.
+  - Polar alignment assistant (**experimental**, only tested with the INDI simulators): three plate-solved photos measure the error, then the page guides the altitude and azimuth screws live. Polaris does not need to be visible. Requires a GoTo equatorial mount.
+  - Meridian flip for German equatorial mounts (**experimental**, only tested with the INDI simulator): tracking stops at the meridian, then the mount is slewed again, re-centered, and the same stack goes on. Enable it in the telescope settings. It does not replace the safety limits of your mount.
   - Real-time live stacking, with the Python stacker (Winsorized Sigma Clipping) or Seiza.
   - Plan history with thumbnails.
 

@@ -72,6 +72,14 @@ export function buildPlan(targets: PlanTarget[], items: Map<number, CatalogItem>
 /** Heure d'horloge vers heure continue de la nuit : le matin compte comme le lendemain. */
 export const toNightHour = (hour: number) => (hour < 12 ? hour + 24 : hour);
 
+/** Heure du méridien (continue) si l'objet le franchit pendant son créneau. */
+export function meridianCrossing(slot: Slot, item: CatalogItem | undefined): number | null {
+  if (!item?.meridian) return null;
+  const date = new Date(item.meridian);
+  const hour = toNightHour(date.getHours() + date.getMinutes() / 60);
+  return hour > slot.start && hour < slot.end ? hour : null;
+}
+
 export const formatHour = (hour: number) => {
   const minutes = Math.round(hour * 60) % 1440;
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;

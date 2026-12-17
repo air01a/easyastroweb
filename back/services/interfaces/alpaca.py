@@ -222,6 +222,21 @@ class AlpacaTelescope(TelescopeInterface):
             return False
         
 
+    def telescope_stop_tracking(self) -> bool:
+        try:
+            alpaca_telescope_client.set_tracking(False)
+            return True
+        except Exception as e:
+            logger.error(f"[TELESCOPE] - Error stopping tracking: {e}")
+            return False
+
+    def get_pier_side(self):
+        try:
+            return {0: "east", 1: "west"}.get(alpaca_telescope_client.get_side_of_pier())
+        except Exception as e:  # propriété facultative en ASCOM
+            logger.info(f"[TELESCOPE] - Side of pier unavailable: {e}")
+            return None
+
     def get_ccd_temperature(self)-> int:
         return round(alpaca_camera_client.get_ccd_temperature())
 
