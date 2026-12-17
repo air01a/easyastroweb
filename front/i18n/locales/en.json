@@ -55,6 +55,7 @@
         "warnLow": "drops to {{altitude}}° altitude",
         "warnMasked": "crosses a masked area of the site",
         "minAltitude": "{{altitude}}° min.",
+        "meridianFlip": "meridian flip around {{time}}",
         "empty": "No image series",
         "altitude": "Altitude curve",
         "removeTarget": "Remove from plan",

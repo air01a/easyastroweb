@@ -21,6 +21,22 @@ type ApiFrom = {
   value : string;
 }
 
+// Hors du composant : appelée dès l'initialisation de l'état, pour un champ absent de l'élément enregistré.
+const getDefaultValue = (field: Field) => {
+  if (field.defaultValue !== undefined) return field.defaultValue;
+    switch (field.varType) {
+      case "INT":
+      case "FLOAT":
+        return 0.0;
+      case "STR":
+        return "";
+      case "BOOL":
+        return false;
+      default:
+        return "";
+    }
+};
+
 const DynamicForm: React.FC<Props> = ({
   formDefinition,
   initialValues = {},
@@ -53,21 +69,6 @@ const DynamicForm: React.FC<Props> = ({
 
     }
   }
-
-  const getDefaultValue = (field: Field) => {
-    if (field.defaultValue !== undefined) return field.defaultValue;
-      switch (field.varType) {
-        case "INT":
-        case "FLOAT":
-          return 0.0;
-        case "STR":
-          return "";
-        case "BOOL":
-          return false;
-        default:
-          return "";
-      }
-  };
 
   
 

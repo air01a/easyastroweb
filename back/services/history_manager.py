@@ -38,6 +38,10 @@ class HistoryManager:
         
         self.save_history()
 
+    def skip_obs(self):
+        """Observation du plan non exécutée : elle garde sa ligne, sans heure ni image."""
+        self.index+=1
+
     def update_obs_image(self,  capture: int = None, image : Path=None):
         if self.index >= len(self.history):
             return

@@ -31,6 +31,7 @@ def test_mount_receives_coordinates_of_the_date(monkeypatch, command):
     class Client:
         def mark(self, *a): return 0
         def busy_count(self, *a): return 0
+        def get_property(self, *a): return None
         def set_number(self, dev, prop, values): sent.append(values)
         def wait_update(self, *a, **k): return "Ok"
 

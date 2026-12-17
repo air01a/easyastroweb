@@ -378,6 +378,10 @@ class ASCOMAlpacaTelescopeClient(ASCOMAlpacaBaseClient):
         result = self._make_request("GET", "tracking")
         return result.get("Value", False)
 
+    def get_side_of_pier(self) -> int:
+        """0 = est, 1 = ouest, -1 = inconnu (PierSide ASCOM)."""
+        return self._make_request("GET", "sideofpier").get("Value", -1)
+
     def park(self) -> None:
         self._make_request("PUT", "park")
 

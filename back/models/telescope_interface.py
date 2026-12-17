@@ -6,6 +6,7 @@ from imageprocessing.fitsprocessor import FitsImageManager
 from utils.logger import logger
 from services.configurator import CONFIG
 from pathlib import Path
+from typing import Optional
 
 
 def _exclusive_capture(capture):
@@ -99,6 +100,14 @@ class TelescopeInterface(ABC):
     @abstractmethod
     def sync_to_coordinates(ra: float, dec: float):
         pass
+
+    def get_pier_side(self) -> Optional[str]:
+        """Côté du pilier où se trouve le tube : "east", "west", ou None si inconnu."""
+        return None
+
+    def telescope_stop_tracking(self) -> bool:
+        """Coupe le suivi ; telescope_set_tracking le réactive."""
+        return False
 
     @abstractmethod
     def filter_wheel_connect(self)-> bool:

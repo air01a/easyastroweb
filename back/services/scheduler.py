@@ -17,6 +17,7 @@ from models.basic_automate import BasicAutomate
 from numpy import uint16
 from imageprocessing.stacker.fitsstacker_seiza import create_stacker
 from models.constants import AUTOMATE_STEP
+from services.meridian import Action, FOCUS_MARGIN, MeridianGuard, POINTING_MARGIN, READOUT_MARGIN
 
 
 class Scheduler(BasicAutomate):
@@ -32,6 +33,7 @@ class Scheduler(BasicAutomate):
         self.captures_done=0
         self.image_error = 0
         self.has_to_slew = False
+        self.meridian = None  # MeridianGuard si le retournement est actif
     """
     def _on_image_stack(self, path: Path):
         try:
@@ -89,11 +91,66 @@ class Scheduler(BasicAutomate):
     
             last_call = tb[-1]
 
+    def _wait_meridian(self, need: float, next_time) -> bool:
+        """Attend, suivi coupé, si le méridien est trop proche. `need` : minutes à garder avant lui.
+
+        False si l'attente est interrompue par un arrêt ou par l'heure de la cible suivante.
+        """
+        waiting = False
+        while self.meridian.action(datetime.now(timezone.utc), need) is Action.WAIT:
+            if self._stop_requested or (next_time and datetime.now() >= next_time):
+                return False
+            if not waiting:
+                waiting = True
+                resume = self.meridian.resume_at(datetime.now(timezone.utc)).astimezone()
+                logger.info(f"[SCHEDULER] - Meridian: waiting until {resume:%H:%M}")
+                self.automate_step = AUTOMATE_STEP["IDLE"]
+                self.set_status(f"waiting for meridian ({resume:%H:%M})")
+                self._stop_tracking()
+            time.sleep(1)
+        return not self._stop_requested
+
+    def _stop_tracking(self):
+        if not self.telescope_interface.telescope_stop_tracking():
+            logger.error("[SCHEDULER] - Unable to stop tracking")
+
+    def _point_target(self, obs: Observation):
+        """Pointe la cible, en retournant la monture si le méridien est passé.
+
+        True : pointée. False : pointage échoué. None : la monture n'a pas changé de côté.
+        """
+        if not self.meridian:
+            return self.slew_to_target(obs.ra, obs.dec)
+
+        guard = self.meridian
+        now = datetime.now(timezone.utc)
+        started = guard.hour_angle(now)
+        flipping = guard.action(now, 0) is Action.FLIP
+        if flipping:
+            logger.info(f"[SCHEDULER] - Meridian flip of {obs.object}")
+            self.set_status("meridian flip")
+        # Le suivi a pu être coupé, et une monture ASCOM refuse alors tout pointage.
+        self.telescope_interface.telescope_set_tracking(0)
+        success = self.slew_to_target(obs.ra, obs.dec)
+        if self._stop_requested:
+            return False
+        now = datetime.now(timezone.utc)
+        side = self.telescope_interface.get_pier_side()
+        if not flipping:
+            guard.record_pointing(started, guard.hour_angle(now), side, self.last_orientation)
+            return success
+        if guard.check_flip(now, side, self.last_orientation, success) is False:
+            logger.error(f"[SCHEDULER] - Mount did not change side ({guard.failures} failure(s))")
+            self._stop_tracking()
+            return None
+        return success
+
     def _execute_plan(self, plan: list[Observation]):
         plan = sorted(self.plan, key=lambda obs: obs.start)
         midnight = plan_midnight(plan, datetime.now())
         self.history.add_plan(plan)
         self.is_running=True
+        self.meridian = MeridianGuard.from_config(CONFIG["telescope"], CONFIG["observatory"])
 
         temperature, cooler_on = self.set_temperature()
 
@@ -102,6 +159,13 @@ class Scheduler(BasicAutomate):
             if self._stop_requested:
                 logger.info("[SCHEDULER] Stop during execution.")
                 break
+
+            if self.meridian:
+                self.meridian.select(obs.ra, obs.dec)
+                if self.meridian.abandoned:
+                    logger.error(f"[SCHEDULER] - {obs.object} skipped: meridian flip failed earlier")
+                    self.history.skip_obs()
+                    continue
             
             if self.has_fw:
                 logger.info("[SCHEDULER] - Changing filter")
@@ -113,6 +177,8 @@ class Scheduler(BasicAutomate):
 
             if wait_seconds > 0:
                 logger.info(f"[SCHEDULER] Waiting {wait_seconds:.1f}s for {obs.object}")
+                if self.meridian:
+                    self._stop_tracking()  # sinon la cible précédente serait suivie au-delà du méridien
                 waited = 0
                 while waited < wait_seconds:
                     if self._stop_requested:
@@ -124,7 +190,8 @@ class Scheduler(BasicAutomate):
             self.captures_done = 0
             next_time = start_datetime(midnight, plan[i + 1].start) if i + 1 < len(plan) else None
 
-            if CONFIG["telescope"].get("has_focuser", False) and (not telescope_state.is_focused or obs.focus):
+            if (CONFIG["telescope"].get("has_focuser", False) and (not telescope_state.is_focused or obs.focus)
+                    and (not self.meridian or self._wait_meridian(FOCUS_MARGIN, next_time))):
                 logger.info("[SCHEDULER] - FOCUS process")
                 self.set_status("focusing")
                 self.get_focus(obs.ra, obs.dec)
@@ -154,8 +221,20 @@ class Scheduler(BasicAutomate):
                     logger.info("[SCHEDULER] Stop requested during capture.")
                     break
 
+                if self.meridian:
+                    need = obs.expo / 60 + (POINTING_MARGIN if self.has_to_slew else READOUT_MARGIN)
+                    if not self._wait_meridian(need, next_time):
+                        break
+                    if self.meridian.action(datetime.now(timezone.utc), need) is Action.FLIP:
+                        self.has_to_slew = True
+
                 if self.has_to_slew:
-                    slew_success = self.slew_to_target(obs.ra, obs.dec)
+                    slew_success = self._point_target(obs)
+                    if slew_success is None:  # retournement raté
+                        if self.meridian.abandoned:
+                            self.set_status("meridian flip failed")
+                            break
+                        continue
                     if not slew_success:
                         logger.error("[SCHEDULER] - Failed to slew to target")
                         self.set_status("Critical error, impossible to slew", "SCHEDULER", "STATUS")
@@ -165,6 +244,8 @@ class Scheduler(BasicAutomate):
                         continue
                     self.has_to_slew = False
                     self.image_error = 0
+                    if self.meridian:
+                        continue  # le pointage a pris du temps : le méridien est peut-être trop proche
                 
                 self.set_status("capturing")
 
@@ -196,6 +277,8 @@ class Scheduler(BasicAutomate):
             self.stacker.stop_live_stacking()
 
         logger.info("[SCHEDULER] Execution completed.")
+        if self.meridian and not self._stop_requested:
+            self._stop_tracking()
         if temperature:
             logger.info("[SCHEDULER] - Turning off cooler")
             self.telescope_interface.set_cooler(False)

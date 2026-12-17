@@ -127,6 +127,7 @@
         "warnLow":"descend à {{altitude}}° d'altitude",
         "warnMasked":"passe dans une zone masquée du site",
         "minAltitude":"{{altitude}}° min.",
+        "meridianFlip":"retournement vers {{time}}",
         "empty":"Aucune série d'images",
         "altitude":"Courbe d'altitude",
         "removeTarget":"Retirer du plan",

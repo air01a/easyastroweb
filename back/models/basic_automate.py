@@ -37,6 +37,7 @@ class BasicAutomate(threading.Thread, ABC):
         self.autofocus = AutoFocusLib()
         self.plan = None
         self.automate_step = AUTOMATE_STEP["IDLE"]
+        self.last_orientation = None  # orientation de l'image au dernier pointage réussi, en degrés
         if telescope_state.bin_x!=1:
             telescope_interface.set_bin_x(1)
 
@@ -60,6 +61,7 @@ class BasicAutomate(threading.Thread, ABC):
 
         final=False
         retry=0
+        self.last_orientation = None
         self.set_status("slewing")
         while not final and retry < CONFIG['global']['astap_slew_max_retry'] and not self._stop_requested:
             try:
@@ -80,6 +82,7 @@ class BasicAutomate(threading.Thread, ABC):
                 if error<CONFIG['global']['astap_acceptable_error']:
                     logger.info("[{self.name}] - slewing done")
                     final=True
+                    self.last_orientation = solution.get('orientation')
             else:
                 logger.error(f"[{self.name}] - Error Solving {image}")
              

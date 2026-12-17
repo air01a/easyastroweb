@@ -18,7 +18,7 @@ import History from "../../components/history/history";
 import NightTimeline from "../../components/plan/night-timeline";
 import SavedPlans from "../../components/plan/saved-plans";
 import TargetCard from "../../components/plan/target-card";
-import { buildPlan, computeSchedule, formatDuration, formatHour, fromSavedPlan, mergeTargets, targetSeconds, toNightHour, toSavedPlan } from "./plan-schedule";
+import { buildPlan, computeSchedule, formatDuration, formatHour, fromSavedPlan, meridianCrossing, mergeTargets, targetSeconds, toNightHour, toSavedPlan } from "./plan-schedule";
 import type { PlanTarget } from "./plan-schedule";
 
 const DRAFT_KEY = "plan-draft"; // brouillon conservé en quittant la page (retour au catalogue)
@@ -40,7 +40,7 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { catalog, setSelected, updateCatalog } = useCatalogStore();
-  const { sunRise, sunSet, camera, filterWheel } = useObserverStore();
+  const { sunRise, sunSet, camera, filterWheel, telescope } = useObserverStore();
   const [targets, setTargets] = useState<PlanTarget[]>(loadDraft);
   // null : automatique (crépuscule, ou maintenant si la nuit a déjà commencé)
   const [chosenStart, setChosenStart] = useState<number | null>(() => {
@@ -78,6 +78,9 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
   const now = toNightHour(dateToNumber(new Date()));
   const planStart = chosenStart ?? (now > sunset && now < sunrise ? now : sunset);
   const slots = computeSchedule(visible, items, planStart, sunrise);
+  const flips = telescope.meridian_flip === true && telescope.altaz !== true; // mêmes conditions que le back
+  const meridians = slots.map((slot, i) => flips ? meridianCrossing(slot, items.get(visible[i].index)) : null);
+  const flipDelay = Math.min(Math.max(Number(telescope.meridian_delay ?? 5), 0), 60);
 
   const defaultGain = Number(camera.default_gain) || 0;
   const expositions = uniqueSorted(darks.map((d) => d.exposition));
@@ -186,7 +189,7 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
               )}
             </div>
           }>
-            <NightTimeline targets={visible} slots={slots} names={visible.map((target) => items.get(target.index)!.name)} sunset={Math.min(sunset, planStart)} sunrise={sunrise} onChange={updateTargets} />
+            <NightTimeline targets={visible} slots={slots} meridians={meridians} flipDelay={flipDelay} names={visible.map((target) => items.get(target.index)!.name)} sunset={Math.min(sunset, planStart)} sunrise={sunrise} onChange={updateTargets} />
           </Card>
 
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>

@@ -29,6 +29,8 @@ const  OpticsConfig =  () => {
             await apiService.deleteTelescope(item);
         } else {
             await apiService.setTelescope(item);
+            // Élément sélectionné : la modification s'applique aussitôt, comme côté back.
+            if (item.id === telescope.id) initializeObserver(item, observatory, date, sunSet, sunRise);
         }
         const obs = await apiService.getTelescope();
         setItems(obs);
