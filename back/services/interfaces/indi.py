@@ -232,6 +232,16 @@ class IndiTelescope(TelescopeInterface):
     def sync_to_coordinates(self, ra: float, dec: float) -> bool:
         return self._goto("SYNC", ra, dec, COMMAND_TIMEOUT)
 
+    def telescope_park(self) -> bool:
+        if not self._require(self.telescope, "Monture"):
+            return False
+        if self.client.get_property(self.telescope, "TELESCOPE_PARK") is None:
+            logger.error("[TELESCOPE] - Parking not supported by this mount")
+            return False
+        if self.client.get_value(self.telescope, "TELESCOPE_PARK", "PARK"):
+            return True
+        return self._command(self.telescope, "TELESCOPE_PARK", "switch", ["PARK"], SLEW_TIMEOUT) in ("Ok", "Idle")
+
     def telescope_unpark(self):
         if not self._require(self.telescope, "Monture"):
             return False

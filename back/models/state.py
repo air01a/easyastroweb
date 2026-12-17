@@ -17,6 +17,7 @@ class TelescopeState:
     is_focuser_connected: bool = False
     plan_active : bool = False
     scheduler = None
+    night_log = None  # poses et incidents du dernier plan
     last_picture: np.ndarray = None
     last_stacked_picture : np.ndarray = None
     dark_processor = None

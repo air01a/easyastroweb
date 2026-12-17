@@ -290,3 +290,18 @@ def test_concurrent_captures_both_get_an_image(scope):
         th.join(timeout=20)
     assert not any(th.is_alive() for th in threads), "une capture est restée bloquée"
     assert len(results) == 2 and all(r is not None for r in results)
+
+
+def test_park_waits_for_the_end_then_unpark(own_indi_server):
+    devices = {k: own_indi_server[k] for k in ("telescope", "camera", "focuser", "filterwheel")}
+    t = IndiTelescope(own_indi_server["host"], own_indi_server["port"], devices)
+    t.connect()
+    try:
+        t.telescope_unpark()
+        assert t.telescope_park() is True
+        assert t.client.get_value(t.telescope, "TELESCOPE_PARK", "PARK")
+        assert t.telescope_park() is True  # déjà garée
+        assert t.telescope_unpark() is True
+        assert t.client.get_value(t.telescope, "TELESCOPE_PARK", "UNPARK")
+    finally:
+        t.close()

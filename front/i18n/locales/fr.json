@@ -93,6 +93,39 @@
         "addDelay":"Ajouter un délai",
         "validDelay":"OK"
     },
+    "night": {
+        "title": "Surveillance de la nuit",
+        "frame": "Pose",
+        "stars": "Étoiles",
+        "fwhm": "FWHM (px)",
+        "kept_one": "{{count}} pose gardée",
+        "kept_many": "{{count}} poses gardées",
+        "kept_other": "{{count}} poses gardées",
+        "rejected_one": "{{count}} rejetée",
+        "rejected_many": "{{count}} rejetées",
+        "rejected_other": "{{count}} rejetées",
+        "noIncident": "Aucun incident.",
+        "reasons": {
+            "no_stars": "aucune étoile",
+            "few_stars": "trop peu d'étoiles",
+            "wide_stars": "étoiles floues ou filées",
+            "not_aligned": "alignement impossible",
+            "capture_failed": "la caméra n'a pas rendu d'image",
+            "bad_reference": "mauvaise image de référence"
+        },
+        "incidents": {
+            "recenter": "poses rejetées, recentrage",
+            "still_rejected": "poses encore rejetées après recentrage, un essai toutes les 5 minutes",
+            "new_reference": "empilement repris avec une autre image de référence",
+            "target_lost": "cible introuvable, un essai toutes les 5 minutes",
+            "target_found": "cible retrouvée",
+            "focus_no_stars": "autofocus impossible, pas assez d'étoiles",
+            "flip_failed": "retournement au méridien raté, cible abandonnée",
+            "sunrise": "lever du soleil, plan arrêté",
+            "park_failed": "la monture n'a pas pu être parquée",
+            "crash": "plan interrompu par une erreur"
+        }
+    },
     "plan" : {
         "load": "Charger",
         "save": "Enregistrer",

@@ -42,13 +42,15 @@ class HistoryManager:
         """Observation du plan non exécutée : elle garde sa ligne, sans heure ni image."""
         self.index+=1
 
-    def update_obs_image(self,  capture: int = None, image : Path=None):
+    def update_obs_image(self,  capture: int = None, image : Path=None, rejected: int = None):
         if self.index >= len(self.history):
             return
         if (image!=None):
             self.history[self.index].jpg=str(image.resolve())
         if (capture!=None):
             self.history[self.index].images=capture
+        if (rejected!=None):
+            self.history[self.index].rejected=rejected
 
     def save_history(self):
         if save_json( [p.model_dump() for p in self.history], self.config_dir):

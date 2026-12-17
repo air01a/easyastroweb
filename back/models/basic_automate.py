@@ -15,6 +15,8 @@ from services.focus_search import bracket_focus, focus_limits
 from models.constants import AUTOMATE_STEP
 
 MAX_REFINE_SWEEPS = 3
+MAX_FOCUS_FIELDS = 4  # champs essayés pour trouver assez d'étoiles
+MIN_FOCUS_STARS = 10
 REFINE_INTERVALS = 8  # positions par balayage d'affinage, moins une
 REFINE_WINDOW = REFINE_INTERVALS // 2  # ajustement sur tout le balayage d'affinage
 
@@ -37,6 +39,7 @@ class BasicAutomate(threading.Thread, ABC):
         self.autofocus = AutoFocusLib()
         self.plan = None
         self.automate_step = AUTOMATE_STEP["IDLE"]
+        self.focus_field_found = True  # False si le dernier autofocus n'a trouvé aucun champ étoilé
         self.last_orientation = None  # orientation de l'image au dernier pointage réussi, en degrés
         if telescope_state.bin_x!=1:
             telescope_interface.set_bin_x(1)
@@ -72,7 +75,11 @@ class BasicAutomate(threading.Thread, ABC):
             image:Path = self.telescope_interface.capture_to_fit(3, ra, dec, "ps", "ps",self.fit_path, gain=CONFIG.get('camera',{}).get('default_gain',100))
             logger.info(f"[{self.name}] - Plate Solving")
             self.set_status("plate_solving")
-            solution = self.solver.resolve(image, ra, dec, CONFIG['global'].get("astap_default_search_radius",10))
+            try:
+                solution = self.solver.resolve(image, ra, dec, CONFIG['global'].get("astap_default_search_radius",10))
+            except Exception as e:  # pose absente ou illisible : un essai raté, pas la fin du plan
+                logger.error(f"[{self.name}] - Plate solving error: {e}")
+                solution = {'error': 1}
             if solution['error']==0:
 
                 # La monture apprend où elle pointe réellement ; le pointage suivant corrige l'écart.
@@ -253,17 +260,27 @@ class BasicAutomate(threading.Thread, ABC):
             dec = 70 + CONFIG['observatory'].get("latitude", 50) + dec - 90
 
             self.telescope_interface.telescope_set_tracking(0)
-            stars=0
-            while stars < 10:
+            self.focus_field_found = False
+            for _ in range(MAX_FOCUS_FIELDS):
+                if self._stop_requested:
+                    return None
                 logger.info(f"[Focuser] - Slewing to RA: {ra}, DEC: {dec}")
 
                 self.telescope_interface.slew_to_target(ra, dec)
                 image = self.telescope_interface.camera_capture(CONFIG['global'].get("focuser_exposition", 4))
                 if image is None:
                     logger.error("[Focuser] - Error capturing image")
-                stars = self.autofocus.count_stars(image.data)
-                logger.info(f"[Focuser] - Found {stars} stars in the image")
+                else:
+                    stars = self.autofocus.count_stars(image.data)
+                    logger.info(f"[Focuser] - Found {stars} stars in the image")
+                    if stars >= MIN_FOCUS_STARS:
+                        self.focus_field_found = True
+                        break
                 ra = (ra+2) % 24
+            if not self.focus_field_found:
+                logger.error("[Focuser] - No field with enough stars")
+                self.set_status("Autofocus failed: not enough stars", "FOCUSER", "STATUS")
+                return None
 
 
         self.set_status(f"Focusing", "FOCUSER", "STATUS")

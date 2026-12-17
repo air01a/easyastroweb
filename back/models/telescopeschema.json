@@ -79,6 +79,13 @@
     "varType": "INT",
     "defaultValue": 0
   },
+  {
+    "fieldName": "park_at_end",
+    "description": "Park the mount when the plan ends, is stopped or fails",
+    "fieldType": "CHECKBOX",
+    "varType": "BOOL",
+    "defaultValue": false
+  },
     {
     "fieldName": "has_gps",
     "description": "Telescope has GPS (no sync)",

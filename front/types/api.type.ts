@@ -40,10 +40,26 @@ export interface PlanHistory {
   real_start: string;
   end: string;
   images: number;
+  rejected?: number;
   jpg: string;
 }
 
 export type PlansHistory = PlanHistory[];
+
+export interface NightFrame {
+  number: number;
+  target: string;
+  time: string;
+  stars: number | null; // null : pose non mesurée
+  fwhm: number | null;
+  state: "pending" | "accepted" | "rejected";
+  reason: string | null;
+}
+
+export interface NightReport {
+  frames: NightFrame[];
+  incidents: { time: string; code: string; target: string; reason: string | null }[];
+}
 
 export interface SavedPlan {
   name: string;

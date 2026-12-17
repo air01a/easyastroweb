@@ -14,5 +14,19 @@
         "focale": 400,
         "apperture": 50,
         "altaz": false
+    },
+    {
+        "id": "eDygpg",
+        "name": "Simulateur Indi",
+        "focale": 300,
+        "apperture": 120,
+        "altaz": false,
+        "meridian_flip": true,
+        "meridian_delay": 5,
+        "has_focuser": false,
+        "focuser_range": 250,
+        "focuser_step": 50,
+        "focuser_max_travel": 0,
+        "has_gps": false
     }
 ]

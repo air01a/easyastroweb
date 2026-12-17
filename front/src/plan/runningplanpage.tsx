@@ -6,6 +6,7 @@ import { X, LoaderCircle,  Focus } from "lucide-react";
 import { useWebSocketStore } from "../../store/store";
 import ImageBox from "../../design-system/box/imagebox";
 import History from "../../components/history/history"
+import NightReport from "../../components/plan/night-report";
 import { useTranslation } from 'react-i18next';
 import ImageSettingsSliders from "../../components/image-settings/image-sliders"
 import FwhmChart from "../../components/focus/focus-graph";
@@ -29,6 +30,7 @@ export default function RunningPlanPage({ refresh }: { refresh: () => void }) {
   const [fwhmResults, setFwhmResults] = useState<FwhmResults|null>(null)
 
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [nightRefreshKey, setNightRefreshKey] = useState(0);
 
   const fetchImages = async () => {
     const baseUrl = apiService.getBaseUrl();
@@ -89,6 +91,8 @@ export default function RunningPlanPage({ refresh }: { refresh: () => void }) {
           setIsStacking(true);
         }
         setHistoryRefreshKey((prev) => prev + 1);
+      } else if (newMessage.message === "NIGHT") {
+        setNightRefreshKey((prev) => prev + 1);
       } else if (newMessage.message === "STATUS") {
         setJobStatus((newMessage.data as string) || t("plan.unknown_status"));
       } else if (newMessage.message==="REFRESHINFO") {
@@ -172,6 +176,7 @@ export default function RunningPlanPage({ refresh }: { refresh: () => void }) {
           </Button></div>
       )}
 
+      <div className="w-full max-w-4xl"><NightReport refreshKey={nightRefreshKey} /></div>
       <History refreshKey={historyRefreshKey} />
       <Button onClick={handleClick}>{t('plan.stop_plan')}</Button>
 

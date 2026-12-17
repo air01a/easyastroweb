@@ -31,6 +31,7 @@ class PlanExecutionType(Observation):
     real_start: Union[str, None]
     end: Union[str, None]
     images: int
+    rejected: int = 0
     jpg: Union[str, None]
 
 PlansExecutionType = List[PlanExecutionType]

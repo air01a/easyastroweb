@@ -44,6 +44,7 @@ class Mount:
         self.tracking = True
         self.stuck = False          # ne se retourne pas
         self.reports_side = True
+        self.camera_down = False
         self.poses = []             # (ra, AH au début, AH à la fin, côté)
         self.events = []
 
@@ -73,6 +74,13 @@ class Mount:
         self.events.append("stop")
         return True
 
+    def telescope_park(self):
+        self.events.append("park")
+        return True
+
+    def telescope_unpark(self):
+        self.events.append("unpark")
+
     def get_pier_side(self):
         return self.side if self.reports_side else None
 
@@ -83,9 +91,11 @@ class Mount:
         assert self.tracking
         start = self.ha()
         self.clock.sleep(exposure + 2)
+        if self.camera_down:
+            return None
         self.poses.append((ra, start, self.ha(), self.side))
         self.events.append("pose")
-        return "pose.fits"
+        return f"pose-{len(self.poses)}.fits"
 
 
 class Solver:
@@ -113,7 +123,7 @@ class Night:
 
         def create_stacker(dark=None):
             stacker = SimpleNamespace(images=[], start_live_stacking=lambda: None, stop_live_stacking=lambda: None,
-                                      set_callback=lambda *a: None)
+                                      set_callback=lambda *a: None, wait_for_completion=lambda timeout=None: True)
             stacker.process_new_image = stacker.images.append
             self.stackers.append(stacker)
             return stacker
@@ -125,6 +135,8 @@ class Night:
         monkeypatch.setattr(scheduler_module, "time", SimpleNamespace(sleep=clock.sleep, strftime=clock.now.strftime))
         monkeypatch.setattr(scheduler_module, "create_stacker", create_stacker)
         monkeypatch.setattr(scheduler_module, "HistoryManager", lambda: history)
+        self.measure = lambda path: (100, 3.0)  # étoiles et FWHM de chaque pose
+        monkeypatch.setattr(scheduler_module.night_watch, "measure_frame", lambda path: self.measure(path))
         monkeypatch.setattr(scheduler_module, "ws_manager",
                             SimpleNamespace(broadcast_sync=lambda m: None, format_message=lambda *a: None))
         monkeypatch.setattr(scheduler_module.DarkManager, "choose_dark", lambda *a: None)
@@ -189,7 +201,7 @@ def test_inactive_behaves_as_before(night, settings):
     night.telescope.update(settings)
     night.run(obs(ra_at(-10), 20))
     assert night.images == [20]
-    assert night.mount.events == ["slew"] + ["pose"] * 20
+    assert night.mount.events == ["slew"] + ["pose"] * 20 + ["stop"]  # suivi coupé à la fin du plan
     assert any(straddles(p) for p in night.mount.poses)
 
 

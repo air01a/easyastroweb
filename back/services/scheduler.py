@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import time
 from models.observation import StopScheduler, Observation
 from models.state import telescope_state
@@ -17,7 +17,11 @@ from models.basic_automate import BasicAutomate
 from numpy import uint16
 from imageprocessing.stacker.fitsstacker_seiza import create_stacker
 from models.constants import AUTOMATE_STEP
+from services import night_watch
+from services.night_watch import NightLog, SeriesMonitor
 from services.meridian import Action, FOCUS_MARGIN, MeridianGuard, POINTING_MARGIN, READOUT_MARGIN
+
+STACKER_TIMEOUT = 60  # secondes laissées à l'empileur pour juger les dernières poses d'une série
 
 
 class Scheduler(BasicAutomate):
@@ -31,8 +35,11 @@ class Scheduler(BasicAutomate):
         self.dark_config = Path(CONFIG['global'].get("dark_directory")) / Path("config.json")
         self.history = HistoryManager()
         self.captures_done=0
-        self.image_error = 0
         self.has_to_slew = False
+        self.night = NightLog()
+        self.monitor = None   # SeriesMonitor de la série en cours
+        self.sunrise = None   # fin de nuit, None si le Soleil ne se lève pas
+        self.cooling = False
         self.meridian = None  # MeridianGuard si le retournement est actif
     """
     def _on_image_stack(self, path: Path):
@@ -62,6 +69,8 @@ class Scheduler(BasicAutomate):
             #image.data  = self.astro_filters.denoise_gaussian(self.astro_filters.replace_lowest_percent_by_zero(self.astro_filters.auto_stretch(image.data, 0.20, algo=1, shadow_clip=0),85))
             #self.fits_manager.save_as_image(image, output_filename=f"{path}".replace(".fit",".jpg"))
             if stacked_image is not None:
+                if self.monitor:
+                    self.monitor.confirm(metadata.get("last_image_path"))
                 telescope_state.last_stacked_picture = stacked_image
                 FitsImageManager.save_fits_from_array(
                     (stacked_image*65536).astype(uint16), 
@@ -71,10 +80,10 @@ class Scheduler(BasicAutomate):
                 self.history.update_obs_image(None, Path(path) / Path(f"stacked_image_{self.captures_done:03d}.fits"))
                 ws_manager.broadcast_sync(ws_manager.format_message("SCHEDULER","NEWIMAGE"))
             else:
-                logger.error("[SCHEDULER] - Stacked image is None, cannot save.")
-                self.image_error += 1
-                if self.image_error > 5:
-                    self.has_to_slew = True
+                logger.error(f"[SCHEDULER] - Frame not stacked: {metadata.get('error')}")
+                if self.monitor:
+                    self.monitor.reject(metadata.get("image_path"), "not_aligned")
+                    self._publish_night()
 
         except Exception as ex: 
             logger.error("[SCHEDULER] - Error while transforming siril new image")
@@ -98,7 +107,7 @@ class Scheduler(BasicAutomate):
         """
         waiting = False
         while self.meridian.action(datetime.now(timezone.utc), need) is Action.WAIT:
-            if self._stop_requested or (next_time and datetime.now() >= next_time):
+            if self._interrupted() or (next_time and datetime.now() >= next_time):
                 return False
             if not waiting:
                 waiting = True
@@ -108,7 +117,38 @@ class Scheduler(BasicAutomate):
                 self.set_status(f"waiting for meridian ({resume:%H:%M})")
                 self._stop_tracking()
             time.sleep(1)
-        return not self._stop_requested
+        return not self._interrupted()
+
+    def _night_over(self) -> bool:
+        return self.sunrise is not None and datetime.now(timezone.utc) >= self.sunrise
+
+    def _interrupted(self) -> bool:
+        return self._stop_requested or self._night_over()
+
+    def _wait_until(self, when: datetime) -> bool:
+        """Attend une heure locale. False si l'attente est coupée par un arrêt ou le lever du soleil."""
+        while (remaining := (when - datetime.now()).total_seconds()) > 0:
+            if self._interrupted():
+                return False
+            time.sleep(min(1, remaining))
+        return not self._interrupted()
+
+    def _publish_night(self):
+        ws_manager.broadcast_sync(ws_manager.format_message("SCHEDULER", "NIGHT"))
+
+    def _incident(self, code: str, target: str = "", reason: str = None):
+        self.night.incident(code, target, reason)
+        self._publish_night()
+
+    def _pause(self, next_time):
+        """Cible introuvable ou poses inutilisables : laisse passer les nuages, suivi coupé, avant un nouvel essai."""
+        resume = datetime.now() + timedelta(minutes=night_watch.RETRY_MINUTES)
+        if next_time:
+            resume = min(resume, next_time)
+        self.automate_step = AUTOMATE_STEP["IDLE"]
+        self.set_status(f"paused, retry at {resume:%H:%M}")
+        self._stop_tracking()
+        self._wait_until(resume)
 
     def _stop_tracking(self):
         if not self.telescope_interface.telescope_stop_tracking():
@@ -145,18 +185,72 @@ class Scheduler(BasicAutomate):
         return success
 
     def _execute_plan(self, plan: list[Observation]):
+        telescope_state.night_log = self.night
+        status = "finished"
+        try:
+            self._run_plan()
+        except Exception as e:
+            logger.exception(f"[SCHEDULER] - Plan interrupted by an error: {e}")
+            self.night.incident("crash", reason=str(e))
+            status = "plan interrupted by an error"
+        finally:
+            self._secure()
+            self.is_running=False
+            telescope_state.plan_active=False
+            ws_manager.broadcast_sync(ws_manager.format_message("SCHEDULER","REFRESHINFO"))
+            self.set_status(status)
+
+    def _secure(self):
+        """Fin du plan, quelle qu'en soit la cause : plus rien ne doit bouger ni refroidir."""
+        def park():
+            if not CONFIG["telescope"].get("park_at_end", False):
+                return
+            logger.info("[SCHEDULER] - Parking the mount")
+            self.set_status("parking")
+            if not self.telescope_interface.telescope_park():
+                self._incident("park_failed")
+
+        def warm_up():
+            if self.cooling:
+                logger.info("[SCHEDULER] - Turning off cooler")
+                self.telescope_interface.set_cooler(False)
+
+        for step in (self._stop_tracking, park, warm_up):
+            try:
+                step()
+            except Exception as e:  # une étape ratée ne doit pas empêcher les suivantes
+                logger.error(f"[SCHEDULER] - {step.__name__}: {e}")
+                if step is park:
+                    self.night.incident("park_failed", reason=str(e))
+
+    def _run_plan(self):
         plan = sorted(self.plan, key=lambda obs: obs.start)
         midnight = plan_midnight(plan, datetime.now())
         self.history.add_plan(plan)
         self.is_running=True
         self.meridian = MeridianGuard.from_config(CONFIG["telescope"], CONFIG["observatory"])
+        # Premier lever après le départ : un essai lancé en plein jour n'est pas arrêté aussitôt.
+        self.sunrise = night_watch.next_sunrise(
+            CONFIG["observatory"].get("latitude", 0.0), CONFIG["observatory"].get("longitude", 0.0),
+            datetime.now(timezone.utc))
 
-        temperature, cooler_on = self.set_temperature()
+        if CONFIG["telescope"].get("park_at_end", False):
+            try:
+                self.telescope_interface.telescope_unpark()  # garée à la fin du plan précédent
+            except Exception as e:
+                logger.error(f"[SCHEDULER] - Unpark: {e}")
+
+        self.cooling = bool(CONFIG.get('camera',{}).get("is_cooled", False))
+        temperature, _ = self.set_temperature()
 
         for i, obs in enumerate(plan):
 
             if self._stop_requested:
                 logger.info("[SCHEDULER] Stop during execution.")
+                break
+
+            if self._night_over():
+                self._incident("sunrise", obs.object)
                 break
 
             if self.meridian:
@@ -171,120 +265,166 @@ class Scheduler(BasicAutomate):
                 self.telescope_interface.change_filter(obs.filter)
 
             start_time = start_datetime(midnight, obs.start)
-            wait_seconds = (start_time - datetime.now()).total_seconds() if not CONFIG["global"].get("mode_debug", False) else 0
+            if not CONFIG["global"].get("mode_debug", False) and start_time > datetime.now():
+                logger.info(f"[SCHEDULER] Waiting until {start_time:%H:%M} for {obs.object}")
+                self._stop_tracking()  # sinon la cible précédente serait suivie pendant l'attente
+                if not self._wait_until(start_time):
+                    if not self._stop_requested:
+                        self._incident("sunrise", obs.object)
+                    break
 
-
-            if wait_seconds > 0:
-                logger.info(f"[SCHEDULER] Waiting {wait_seconds:.1f}s for {obs.object}")
-                if self.meridian:
-                    self._stop_tracking()  # sinon la cible précédente serait suivie au-delà du méridien
-                waited = 0
-                while waited < wait_seconds:
-                    if self._stop_requested:
-                        logger.info("[SCHEDULER] Stop requested during wait.")
-                        return
-                    time.sleep(min(1, wait_seconds - waited))
-                    waited += 1
-
-            self.captures_done = 0
             next_time = start_datetime(midnight, plan[i + 1].start) if i + 1 < len(plan) else None
+            self._run_series(obs, next_time, temperature)
 
-            if (CONFIG["telescope"].get("has_focuser", False) and (not telescope_state.is_focused or obs.focus)
-                    and (not self.meridian or self._wait_meridian(FOCUS_MARGIN, next_time))):
-                logger.info("[SCHEDULER] - FOCUS process")
-                self.set_status("focusing")
-                self.get_focus(obs.ra, obs.dec)
-                telescope_state.is_focused = True
-                        
-            dark=DarkManager.choose_dark(self.dark_config, obs.expo, obs.gain, temperature, CONFIG.get('camera',{}).get("id",""))
+        logger.info("[SCHEDULER] Execution completed.")
 
-            logger.info(f"[SCHEDULER] - Using Dark {dark}")
-            
-            directory = self.fit_path / Path(f"{time.strftime('%Y-%m-%d')}-{obs.object.replace(' ', '_')}")
-            directory.mkdir(exist_ok=True)
+    def _start_stacker(self, dark, directory: Path):
+        self.stacker = create_stacker(dark=dark)  # python ou seiza, selon la configuration
+        self.stacker.start_live_stacking()
+        self.stacker.set_callback(self._on_image_stack_, directory.resolve())
 
-            self.stacker = create_stacker(dark=dark)  # python ou seiza, selon la configuration
-            self.stacker.start_live_stacking()
+    def _series_done(self, obs: Observation) -> bool:
+        """Le nombre de poses est atteint, une fois que l'empileur a jugé les dernières."""
+        if self.monitor.accepted < obs.number:
+            return False
+        deadline = datetime.now() + timedelta(seconds=STACKER_TIMEOUT)
+        while not self.stacker.wait_for_completion(timeout=1):
+            if self._stop_requested or datetime.now() >= deadline:
+                break
+        return self.monitor.accepted >= obs.number
 
-            stacked_directory = directory / Path("stacked")
-            stacked_directory.mkdir(exist_ok=True)
-            self.stacker.set_callback(self._on_image_stack_, stacked_directory.resolve())
-            self.has_to_slew = True
-            self.history.new_obs()
+    def _run_series(self, obs: Observation, next_time, temperature):
+        """Prend les poses d'une série : `obs.number` poses gardées, ou moins si le temps manque."""
+        self.captures_done = 0
+        dark=DarkManager.choose_dark(self.dark_config, obs.expo, obs.gain, temperature, CONFIG.get('camera',{}).get("id",""))
 
+        logger.info(f"[SCHEDULER] - Using Dark {dark}")
+        
+        directory = self.fit_path / Path(f"{time.strftime('%Y-%m-%d')}-{obs.object.replace(' ', '_')}")
+        directory.mkdir(exist_ok=True)
+        stacked_directory = directory / Path("stacked")
+        stacked_directory.mkdir(exist_ok=True)
 
-            while self.captures_done < obs.number:
-                self.automate_step = AUTOMATE_STEP["TEMPERATURE"]
-
-                if self._stop_requested:
-                    logger.info("[SCHEDULER] Stop requested during capture.")
-                    break
-
-                if self.meridian:
-                    need = obs.expo / 60 + (POINTING_MARGIN if self.has_to_slew else READOUT_MARGIN)
-                    if not self._wait_meridian(need, next_time):
-                        break
-                    if self.meridian.action(datetime.now(timezone.utc), need) is Action.FLIP:
-                        self.has_to_slew = True
-
-                if self.has_to_slew:
-                    slew_success = self._point_target(obs)
-                    if slew_success is None:  # retournement raté
-                        if self.meridian.abandoned:
-                            self.set_status("meridian flip failed")
-                            break
-                        continue
-                    if not slew_success:
-                        logger.error("[SCHEDULER] - Failed to slew to target")
-                        self.set_status("Critical error, impossible to slew", "SCHEDULER", "STATUS")
-                        if next_time:
-                            time.sleep(min(60*5, max(0, (next_time - datetime.now()).total_seconds())))
-                        
-                        continue
-                    self.has_to_slew = False
-                    self.image_error = 0
-                    if self.meridian:
-                        continue  # le pointage a pris du temps : le méridien est peut-être trop proche
-                
-                self.set_status("capturing")
-
-                if next_time and datetime.now() >= next_time:
-                    
-                    logger.info(f"[SCHEDULER] Next observation time reached. Skipping remaining captures.")
-                    break
-
-                logger.info(f"[SCHEDULER] Capture {self.captures_done+1}/{obs.number} of {obs.object}")
-                image= self.telescope_interface.capture_to_fit(
-                    exposure=obs.expo,
-                    gain=obs.gain,
-                    ra=obs.ra,
-                    dec=obs.dec,
-                    filter_name=obs.filter,
-                    target_name=obs.object,
-                    path=directory
-                )
-                self.stacker.process_new_image(image)
-                self.captures_done += 1
-                self.history.update_obs_image(self.captures_done)
-            
-            # Update History for plan information
-
-
+        self.monitor = SeriesMonitor(self.night, obs.object)
+        self._start_stacker(dark, stacked_directory)
+        self.has_to_slew = True
+        self.history.new_obs()
+        try:
+            self._capture_series(obs, next_time, dark, stacked_directory, directory)
+        finally:
+            self.stacker.stop_live_stacking()
+            self.history.update_obs_image(self.monitor.accepted, None, self.monitor.rejected)
             self.history.close_obs()
             self.history.save_history()
             ws_manager.broadcast_sync(ws_manager.format_message("SCHEDULER","REFRESHINFO"))
-            self.stacker.stop_live_stacking()
 
-        logger.info("[SCHEDULER] Execution completed.")
-        if self.meridian and not self._stop_requested:
-            self._stop_tracking()
-        if temperature:
-            logger.info("[SCHEDULER] - Turning off cooler")
-            self.telescope_interface.set_cooler(False)
-        self.is_running=False
-        telescope_state.plan_active=False
-        ws_manager.broadcast_sync(ws_manager.format_message("SCHEDULER","REFRESHINFO"))
-        self.set_status("finished")
+    def _capture_series(self, obs: Observation, next_time, dark, stacked_directory: Path, directory: Path):
+        focus_pending = CONFIG["telescope"].get("has_focuser", False) and (not telescope_state.is_focused or obs.focus)
+        stacked = None  # poses empilées au dernier recentrage dû à des rejets
+        useless = False  # ce recentrage n'a rien arrangé
+        lost = False  # cible introuvable : un seul incident, quel que soit le nombre d'essais
+
+        while not self._series_done(obs):
+            self.automate_step = AUTOMATE_STEP["TEMPERATURE"]
+
+            if self._stop_requested:
+                logger.info("[SCHEDULER] Stop requested during capture.")
+                break
+
+            if self._night_over():
+                self._incident("sunrise", obs.object)
+                break
+
+            # Avant tout pointage : une cible introuvable ne doit pas prendre le temps de la suivante.
+            if next_time and datetime.now() >= next_time:
+                logger.info("[SCHEDULER] Next observation time reached. Skipping remaining captures.")
+                break
+
+            reason = None if self.has_to_slew else self.monitor.rejection_to_fix()
+            if reason:
+                self.has_to_slew = True
+                if stacked is not None and self.monitor.stacked <= stacked + 1:
+                    # Centrer ne suffit pas (voile, caméra muette) : inutile de bouger sans arrêt.
+                    if not useless:
+                        useless = True
+                        self._incident("still_rejected", obs.object, reason)
+                    self._pause(next_time)
+                    stacked = self.monitor.stacked
+                    continue
+                useless = False
+                self._incident("recenter", obs.object, reason)
+                dropped = self.monitor.drop_reference()
+                stacked = self.monitor.stacked
+                if dropped:
+                    self._incident("new_reference", obs.object)
+                    self.stacker.stop_live_stacking()
+                    self._start_stacker(dark, stacked_directory)
+
+            if focus_pending and self.has_to_slew:
+                if self.meridian and not self._wait_meridian(FOCUS_MARGIN, next_time):
+                    continue
+                logger.info("[SCHEDULER] - FOCUS process")
+                self.set_status("focusing")
+                self.get_focus(obs.ra, obs.dec)
+                if self._stop_requested:
+                    continue
+                if self.focus_field_found:
+                    telescope_state.is_focused = True
+                    focus_pending = False
+                else:  # refait au prochain pointage
+                    self._incident("focus_no_stars", obs.object)
+
+            if self.meridian:
+                need = obs.expo / 60 + (POINTING_MARGIN if self.has_to_slew else READOUT_MARGIN)
+                if not self._wait_meridian(need, next_time):
+                    continue
+                if self.meridian.action(datetime.now(timezone.utc), need) is Action.FLIP:
+                    self.has_to_slew = True
+
+            if self.has_to_slew:
+                slew_success = self._point_target(obs)
+                if slew_success is None:  # retournement raté
+                    if self.meridian.abandoned:
+                        self._incident("flip_failed", obs.object)
+                        self.set_status("meridian flip failed")
+                        break
+                    continue
+                if not slew_success:
+                    if not self._stop_requested:
+                        logger.error("[SCHEDULER] - Failed to slew to target")
+                        if not lost:
+                            lost = True
+                            self._incident("target_lost", obs.object)
+                        self._pause(next_time)
+                    continue
+                if lost:
+                    lost = False
+                    self._incident("target_found", obs.object)
+                    if focus_pending:
+                        continue  # le ciel vient de se dégager : autofocus d'abord, puis nouveau pointage
+                self.has_to_slew = False
+                self.monitor.recentered()
+                continue  # le pointage a pris du temps : heure et méridien sont à revoir
+
+            self.set_status("capturing")
+            logger.info(f"[SCHEDULER] Capture {self.monitor.accepted+1}/{obs.number} of {obs.object}")
+            image= self.telescope_interface.capture_to_fit(
+                exposure=obs.expo,
+                gain=obs.gain,
+                ra=obs.ra,
+                dec=obs.dec,
+                filter_name=obs.filter,
+                target_name=obs.object,
+                path=directory
+            )
+            self.captures_done += 1
+            reason = self.monitor.add(image, night_watch.measure_frame(image) if image else None)
+            if reason:
+                logger.warning(f"[SCHEDULER] - Frame rejected: {reason}")
+            else:
+                self.stacker.process_new_image(image)
+            self.history.update_obs_image(self.monitor.accepted, None, self.monitor.rejected)
+            self._publish_night()
 
 
     def request_stop(self): 

@@ -94,6 +94,10 @@ class TelescopeInterface(ABC):
         pass
     
     @abstractmethod
+    def telescope_park(self) -> bool:
+        """Parque la monture et attend la fin du mouvement ; False si ce n'est pas possible."""
+
+    @abstractmethod
     def telescope_unpark(self):
         pass
 

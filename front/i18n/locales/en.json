@@ -8,6 +8,37 @@
         "tools": "Tools",
         "dark_manager": "Dark manager"
     },
+    "night": {
+        "title": "Night monitoring",
+        "frame": "Frame",
+        "stars": "Stars",
+        "fwhm": "FWHM (px)",
+        "kept_one": "{{count}} frame kept",
+        "kept_other": "{{count}} frames kept",
+        "rejected_one": "{{count}} rejected",
+        "rejected_other": "{{count}} rejected",
+        "noIncident": "No incident.",
+        "reasons": {
+            "no_stars": "no stars",
+            "few_stars": "too few stars",
+            "wide_stars": "blurred or trailed stars",
+            "not_aligned": "could not be aligned",
+            "capture_failed": "the camera returned no image",
+            "bad_reference": "bad reference frame"
+        },
+        "incidents": {
+            "recenter": "frames rejected, recentering",
+            "still_rejected": "frames still rejected after recentering, retrying every 5 minutes",
+            "new_reference": "stacking restarted with another reference frame",
+            "target_lost": "target not found, retrying every 5 minutes",
+            "target_found": "target found again",
+            "focus_no_stars": "autofocus not possible, not enough stars",
+            "flip_failed": "meridian flip failed, target abandoned",
+            "sunrise": "sunrise, plan stopped",
+            "park_failed": "the mount could not be parked",
+            "crash": "plan interrupted by an error"
+        }
+    },
     "plan": {
         "load": "Load",
         "save": "Save",

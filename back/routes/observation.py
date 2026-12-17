@@ -188,6 +188,12 @@ def get_history() -> PlansExecutionType:
         history.open_history()
         return history.history
         
+@router.get("/night")
+def get_night() -> dict:
+    """Poses et incidents du plan en cours, sinon du dernier plan."""
+    night = telescope_state.night_log
+    return night.to_dict() if night else {"frames": [], "incidents": []}
+
 @router.get("/history/{index}")
 def get_history_image(index: int):
     history = get_history()
@@ -255,7 +261,9 @@ def stop_observation():
         raise HTTPException(status_code=500, detail="No plan is running")
     telescope_state.scheduler.request_stop()
     telescope_state.scheduler.join(timeout=5)
-    telescope_state.scheduler=None
+    # Encore en train de finir une pose ou de parquer : le garder empêche de lancer un plan par-dessus.
+    if not telescope_state.scheduler.is_alive():
+        telescope_state.scheduler=None
     telescope_state.plan_active=False
 
     return {"status": "stopped", "message": "Observation stopped"}

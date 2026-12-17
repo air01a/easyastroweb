@@ -15,6 +15,7 @@ import Button from "../../design-system/buttons/main";
 import Card from "../../design-system/box/card";
 import DarkInfoPanel from "../../components/dark/dark-warning";
 import History from "../../components/history/history";
+import NightReport from "../../components/plan/night-report";
 import NightTimeline from "../../components/plan/night-timeline";
 import SavedPlans from "../../components/plan/saved-plans";
 import TargetCard from "../../components/plan/target-card";
@@ -248,6 +249,7 @@ export default function PlanPage({ refresh }: { refresh: () => void }) {
         <summary className="cursor-pointer text-sm text-slate-300">{t("dark.library")}</summary>
         <DarkInfoPanel />
       </details>
+      <NightReport refreshKey={0} />
       <History refreshKey={0} />
     </div>
   );

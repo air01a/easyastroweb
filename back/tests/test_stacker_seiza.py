@@ -141,7 +141,7 @@ def test_preview_is_reduced_to_target_width(tmp_path, fake):
     assert received[0][0].shape == (10, 16, 3)
 
 
-def test_rejected_frame_sends_no_new_image(tmp_path, fake):
+def test_rejected_frame_is_reported_without_image(tmp_path, fake):
     s, received = _stacker(tmp_path)
     s.process_new_image("/l/a.fits")
     assert s.wait_for_completion(timeout=10)
@@ -149,7 +149,9 @@ def test_rejected_frame_sends_no_new_image(tmp_path, fake):
     s.process_new_image("/l/b.fits")
     assert s.wait_for_completion(timeout=10)
     s.stop_live_stacking()
-    assert len(received) == 1
+    assert len(received) == 2
+    assert received[1][0] is None
+    assert received[1][1] == {"error": "registration failed", "image_path": "/l/b.fits"}
     assert s.get_processing_status() == (2, 2)
     assert s.rejected == [("/l/b.fits", "registration failed")]
 

@@ -1,5 +1,5 @@
 // services/api.ts
-import type { PlanType, SavedPlan, DarkLibraryType, DarkLibraryProcessType, PlansHistory, ImageSettings, FhwmType, FwhmResults, DriverConfig, DriverTestResult, IndiDevices, PolarStatus} from "../types/api.type";
+import type { PlanType, SavedPlan, DarkLibraryType, DarkLibraryProcessType, PlansHistory, NightReport, ImageSettings, FhwmType, FwhmResults, DriverConfig, DriverTestResult, IndiDevices, PolarStatus} from "../types/api.type";
 import type { ConfigItems } from "../store/config.type";
 import type {Field} from '../types/dynamicform.type'
 
@@ -314,6 +314,12 @@ export class ApiService {
 
   async getPlanHistory(): Promise<PlansHistory> {
     return this.request<PlansHistory>(`/observation/history`, {
+      method: 'GET',
+    });
+  }
+
+  async getNight(): Promise<NightReport> {
+    return this.request<NightReport>('/observation/night', {
       method: 'GET',
     });
   }

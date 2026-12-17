@@ -8,6 +8,9 @@ from models.state import telescope_state
 from models.telescope_interface import TelescopeInterface
 
 
+PARK_TIMEOUT = 180  # secondes
+
+
 class AlpacaTelescope(TelescopeInterface):
 
     def __init__(self):
@@ -186,6 +189,20 @@ class AlpacaTelescope(TelescopeInterface):
             return True
         except Exception as e:
             logger.error(f"[TELESCOPE] - Error slewing to target: {e}")
+            return False
+
+    def telescope_park(self) -> bool:
+        try:
+            alpaca_telescope_client.park()
+            deadline = perf_counter() + PARK_TIMEOUT  # certains pilotes rendent la main avant la fin
+            while not alpaca_telescope_client.is_parked():
+                if perf_counter() > deadline:
+                    logger.error("[TELESCOPE] - Parking timeout")
+                    return False
+                sleep(1)
+            return True
+        except Exception as e:
+            logger.error(f"[TELESCOPE] - Error parking: {e}")
             return False
 
     def telescope_unpark(self):

@@ -47,6 +47,7 @@ Work in progress
   - Polar alignment assistant (**experimental**, only tested with the INDI simulators): three plate-solved photos measure the error, then the page guides the altitude and azimuth screws live. Polaris does not need to be visible. Requires a GoTo equatorial mount.
   - Meridian flip for German equatorial mounts (**experimental**, only tested with the INDI simulator): tracking stops at the meridian, then the mount is slewed again, re-centered, and the same stack goes on. Enable it in the telescope settings. It does not replace the safety limits of your mount.
   - Real-time live stacking, with the Python stacker (Winsorized Sigma Clipping) or Seiza.
+  - Night monitoring: stars and FWHM are measured on every frame, and only the good frames count. Repeated rejections trigger a recentering. When the target cannot be found (clouds), the plan pauses and retries every 5 minutes. The plan stops at sunrise, tracking is turned off at the end, and the mount can be parked (option in the telescope settings). Only tested with the INDI simulators so far.
   - Plan history with thumbnails.
 
 - **Interface**

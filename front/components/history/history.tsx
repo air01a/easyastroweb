@@ -63,6 +63,7 @@ export default function History({ refreshKey }: { refreshKey: number }) {
                   </div>
                   <div>
                     <span className="font-semibold">{t('plan.images')} :</span> {plan.images} / {plan.number}
+                    {!!plan.rejected && <span className="text-rose-300"> · {t('night.rejected', { count: plan.rejected })}</span>}
                   </div>
                   <div>
                     <span className="font-semibold">{t('plan.expo')} :</span> {plan.expo}

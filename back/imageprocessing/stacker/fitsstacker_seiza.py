@@ -129,6 +129,7 @@ class SeizaImageStacker:
                 self._process(item)
             except Exception as e:  # une pose fautive ne doit pas arrêter l'empilement
                 logger.error(f"[SEIZA] - {item} : {e}")
+                self._emit(None, {"error": str(e), "image_path": item})
             finally:
                 with self._done:
                     self.images_processed += 1
@@ -180,6 +181,7 @@ class SeizaImageStacker:
             if not disposition.accepted:
                 self.rejected.append((image_path, disposition.reason))
                 logger.warning(f"[SEIZA] - Pose rejetée {image_path} : {disposition.reason}")
+                self._emit(None, {"error": disposition.reason, "image_path": image_path})
                 return
             self.dispositions.append(disposition)
             self.total_images += 1

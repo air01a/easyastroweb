@@ -218,6 +218,7 @@ class ImageStacker:
         image_batch = []
 
         while True:
+            image_path = None
             try:
                 # Check control commands
                 try:
@@ -272,7 +273,7 @@ class ImageStacker:
                     aligned_image = self._align_image(image_data, reference_image)
                     if aligned_image is None:
                         logger.warning(f"[Stacker] - Unable to align image: {image_path}")
-                        self.output_queue.put((stacked_image.copy(), {'error': 'Alignment failed', 'image_path': image_path}))
+                        self.output_queue.put((None, {'error': 'Alignment failed', 'image_path': image_path}))
                         continue
 
 
@@ -320,7 +321,6 @@ class ImageStacker:
                     stacked_image = self._stack_images(stacked_image, processed_image, total_images_processed)
                     total_images_processed += 1
 
-                    self.output_queue.put((stacked_image.copy(), metadata))
                     logger.info(f"Image stacked ({total_images_processed} images total)")
                     
                     # Also save directly in the worker for debug
@@ -335,11 +335,14 @@ class ImageStacker:
                         'image_type': 'color' if len(stacked_image.shape) == 3 else 'grayscale',
                         'channels': stacked_image.shape[2] if len(stacked_image.shape) == 3 else 1
                     }
+                    self.output_queue.put((stacked_image.copy(), metadata))
                 
 
                     
             except Exception as e:
                 logger.error(f"Error in worker process: {e}")
+                if image_path is not None:  # sinon la pose n'aurait jamais de réponse
+                    self.output_queue.put((None, {'error': str(e), 'image_path': image_path}))
                 continue
 
     def set_callback(self, callback, path):

@@ -324,6 +324,9 @@ class SimulatorTelescope(TelescopeInterface):
         except:
             return False
 
+    def telescope_park(self) -> bool:
+        return True
+
     def telescope_unpark(self):
         pass
 
