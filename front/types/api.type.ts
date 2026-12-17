@@ -114,3 +114,19 @@ export interface DeviceTestResult {
 
 export type DriverTestResult = Record<DeviceKey, DeviceTestResult>;
 export type IndiDevices = Record<DeviceKey, string[]>;
+
+/** Minutes d'arc : alt > 0 trop haut, az > 0 trop à l'est (angle de la base), total sur le ciel. */
+export type PolarError = { alt: number; az: number; total: number };
+
+export type PolarStatus = {
+  state: "idle" | "measuring" | "adjusting" | "expired" | "stopped" | "error";
+  reason: string | null;
+  step: number;
+  error: PolarError | null;
+  initial: number | null;
+  drift: number | null;
+  unsolved: number;
+  photos: number;
+  age: number | null;
+  southern: boolean;
+};

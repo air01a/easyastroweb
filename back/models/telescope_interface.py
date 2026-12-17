@@ -101,6 +101,10 @@ class TelescopeInterface(ABC):
     def sync_to_coordinates(ra: float, dec: float):
         pass
 
+    def slew_to_mount_coordinates(self, ra: float, dec: float):
+        """Pointe dans les coordonnées de la monture, sans conversion depuis J2000."""
+        return self.slew_to_target(ra, dec)
+
     def get_pier_side(self) -> Optional[str]:
         """Côté du pilier où se trouve le tube : "east", "west", ou None si inconnu."""
         return None

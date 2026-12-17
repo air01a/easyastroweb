@@ -20,6 +20,7 @@ const TelescopeConfig = lazy(() => import("./config/telescopes"));
 const GeneralConfig = lazy(() => import("./config/general"));
 const DriverConfigPage = lazy(() => import("./config/driver"));
 const FocusHelper = lazy(()=>import("./focus/focus-helper"));
+const PolarPage = lazy(() => import("./polar/polar-page"));
 const Map = lazy(()=>import("./map/celestial"));
 
 function App() {
@@ -144,7 +145,14 @@ function App() {
               </Suspense>
             }
           />
-        
+          <Route
+            path="tools/polar"
+            element={
+              <Suspense fallback={<div>Chargement de la mise en station...</div>}>
+                <PolarPage />
+              </Suspense>
+            }
+          />
           <Route
             path="tools/map"
             element={

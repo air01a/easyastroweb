@@ -1,6 +1,6 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
-import { Settings, Telescope, MapPin, CameraIcon, Focus, MapIcon, Cable } from "lucide-react";
+import { Settings, Telescope, MapPin, CameraIcon, Focus, MapIcon, Cable, Compass } from "lucide-react";
 import { useTranslation } from 'react-i18next';
 import { H1 } from '../../design-system/text/titles';
 
@@ -13,6 +13,12 @@ const ToolsDashboard: React.FC = () => {
       description: t('config.focusDesc'),
       icon: <Focus className="h-6 w-6" />,
       route: "/tools/focus",
+    },
+    {
+      title: t('config.polar'),
+      description: t('config.polarDesc'),
+      icon: <Compass className="h-6 w-6" />,
+      route: "/tools/polar",
     },
     {
       title: t('config.dark'),

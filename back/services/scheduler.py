@@ -130,7 +130,6 @@ class Scheduler(BasicAutomate):
             logger.info(f"[SCHEDULER] - Meridian flip of {obs.object}")
             self.set_status("meridian flip")
         # Le suivi a pu être coupé, et une monture ASCOM refuse alors tout pointage.
-        self.telescope_interface.telescope_set_tracking(0)
         success = self.slew_to_target(obs.ra, obs.dec)
         if self._stop_requested:
             return False

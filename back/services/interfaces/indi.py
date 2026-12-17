@@ -176,14 +176,15 @@ class IndiTelescope(TelescopeInterface):
 
     # --------------------------------------------------------------- monture
 
-    def _goto(self, mode: str, ra: float, dec: float, timeout: float) -> bool:
+    def _goto(self, mode: str, ra: float, dec: float, timeout: float, j2000: bool = True) -> bool:
         if not self._require(self.telescope, "Monture"):
             return False
         try:
             dev, prop = self.telescope, "EQUATORIAL_EOD_COORD"
             # L'application travaille en J2000 (catalogue, plate-solving), cette propriété
             # attend les coordonnées de la date : jusqu'à 0,4° d'écart en 2026.
-            ra, dec = j2000_to_date(ra, dec)
+            if j2000:
+                ra, dec = j2000_to_date(ra, dec)
             self._command(dev, "ON_COORD_SET", "switch", [mode], COMMAND_TIMEOUT)
             if mode == "SYNC":
                 state = self._command(dev, prop, "number", {"RA": ra, "DEC": dec}, timeout)
@@ -224,6 +225,9 @@ class IndiTelescope(TelescopeInterface):
     def slew_to_target(self, ra: float, dec: float):
         # TRACK : la monture pointe puis suit la cible.
         return self._goto("TRACK", ra, dec, SLEW_TIMEOUT)
+
+    def slew_to_mount_coordinates(self, ra: float, dec: float):
+        return self._goto("TRACK", ra, dec, SLEW_TIMEOUT, j2000=False)
 
     def sync_to_coordinates(self, ra: float, dec: float) -> bool:
         return self._goto("SYNC", ra, dec, COMMAND_TIMEOUT)

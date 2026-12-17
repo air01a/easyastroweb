@@ -63,6 +63,7 @@ class BasicAutomate(threading.Thread, ABC):
         retry=0
         self.last_orientation = None
         self.set_status("slewing")
+        self.telescope_interface.telescope_set_tracking(0)  # coupé, une monture ASCOM refuserait de pointer
         while not final and retry < CONFIG['global']['astap_slew_max_retry'] and not self._stop_requested:
             try:
                 self.telescope_interface.slew_to_target(ra, dec)
