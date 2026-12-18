@@ -218,6 +218,8 @@
         "tools":"Outils",
         "focus":"Focus",
         "polar": "Mise en station",
+        "goto": "Aller à un objet",
+        "gotoDesc": "Pointer la monture sur un objet du catalogue, d'OpenNGC ou des coordonnées",
         "polarDesc": "Alignement polaire d'une monture équatoriale",
         "focusDesc":"Aide au focus",
         "driverConfig":"Pilote matériel",
@@ -326,6 +328,74 @@
         "save":"Enregistrer et appliquer",
         "saving":"Application...",
         "saved":"Pilote appliqué : {{connected}}/{{total}} appareils connectés"
+    },
+    "goto": {
+        "jog": {
+            "title": "Ajustement manuel",
+            "stop": "Arrêter",
+            "speed": "Vitesse",
+            "driverSpeed": "Vitesse fixée par le pilote",
+            "hint": "Maintenir une flèche (ou une touche fléchée du clavier) pour déplacer la monture ; relâcher pour arrêter. Le suivi reste actif.",
+            "failed": "Déplacement refusé : monture non connectée, occupée, ou pilote sans commande de déplacement.",
+            "exposure": "Pose (s)",
+            "photo": "Photo de contrôle",
+            "loop": "En boucle",
+            "eq": {
+                "north": "Nord",
+                "south": "Sud",
+                "east": "Est",
+                "west": "Ouest"
+            },
+            "altaz": {
+                "north": "Haut",
+                "south": "Bas",
+                "east": "Gauche",
+                "west": "Droite"
+            }
+        },
+        "title": "Aller à un objet",
+        "target": "Cible",
+        "tabSearch": "Rechercher",
+        "tabCoords": "Coordonnées",
+        "searchPlaceholder": "M31, NGC 7000, IC 434, nom du catalogue…",
+        "searchHint": "Catalogue de l'appli, puis OpenNGC (Messier, NGC, IC).",
+        "noResult": "Aucun objet trouvé.",
+        "fromCatalog": "Catalogue",
+        "ra": "Ascension droite",
+        "dec": "Déclinaison",
+        "raPlaceholder": "05:34:32 ou 5h34m32s ou 5.576",
+        "decPlaceholder": "+22:00:52 ou 22°00'52\" ou 22.01",
+        "coordsName": "Nom (facultatif)",
+        "coordsDefaultName": "Coordonnées",
+        "invalidRa": "AD illisible : heures de 0 à 24 (ex. 05:34:32).",
+        "invalidDec": "Déc illisible : degrés de -90 à +90 (ex. +22:00:52).",
+        "useCoords": "Utiliser ces coordonnées",
+        "selected": "Cible choisie",
+        "altaz": "Altitude {{alt}}°, azimut {{az}}° (maintenant)",
+        "belowHorizon": "L'objet est sous l'horizon : pointage impossible.",
+        "masked": "L'objet est dans une zone masquée de l'observatoire.",
+        "low": "L'objet est bas sur l'horizon (moins de 20°).",
+        "solve": "Centrer par plate-solving (pose de 3 s, plusieurs essais)",
+        "solveOff": "Pointage simple, sans caméra",
+        "go": "Aller",
+        "stop": "Arrêter",
+        "refused": "Pointage refusé : matériel occupé ou non connecté.",
+        "refusedHorizon": "Pointage refusé : l'objet est sous l'horizon.",
+        "states": {
+            "slewing": "Pointage en cours…",
+            "solving": "Plate-solving en cours…",
+            "done": "Objet atteint, suivi actif.",
+            "failed": "Objet non centré après tous les essais.",
+            "stopped": "Pointage arrêté.",
+            "error": "Erreur pendant le pointage."
+        },
+        "reasons": {
+            "slew_failed": "La monture n'a pas accepté le pointage.",
+            "unexpected": "Erreur inattendue, voir les journaux du back."
+        },
+        "attempts": "Essai {{count}}",
+        "error": "Écart restant : {{error}}",
+        "unsolved": "aucune image n'a pu être résolue (mise au point, nuages, champ ou échantillonnage mal configurés ?)"
     },
     "polar": {
         "title": "Mise en station",

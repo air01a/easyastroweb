@@ -399,6 +399,11 @@ class ASCOMAlpacaTelescopeClient(ASCOMAlpacaBaseClient):
     def move_axis(self, axis: int, rate: float) -> None:
         self._make_request("PUT", "moveaxis", {"Axis": axis, "Rate": rate})
 
+    def axis_max_rate(self, axis: int) -> float:
+        """Vitesse maximale (°/s) acceptée par MoveAxis sur cet axe."""
+        result = self._make_request("GET", "axisrates", {"Axis": axis})
+        return max(float(r.get("Maximum", 0.0)) for r in result.get("Value", []))
+
     def set_latitude(self, latitude: float) -> None:
         self._make_request("PUT", "sitelatitude", {"SiteLatitude": latitude})
 

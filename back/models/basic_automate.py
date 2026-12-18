@@ -65,6 +65,8 @@ class BasicAutomate(threading.Thread, ABC):
         final=False
         retry=0
         self.last_orientation = None
+        self.slew_attempts = 0
+        self.last_slew_error = None  # écart du dernier essai résolu, en degrés
         self.set_status("slewing")
         self.telescope_interface.telescope_set_tracking(0)  # coupé, une monture ASCOM refuserait de pointer
         while not final and retry < CONFIG['global']['astap_slew_max_retry'] and not self._stop_requested:
@@ -85,6 +87,7 @@ class BasicAutomate(threading.Thread, ABC):
                 # La monture apprend où elle pointe réellement ; le pointage suivant corrige l'écart.
                 self.telescope_interface.sync_to_coordinates(solution['ra'], solution['dec'])
                 error = get_slew_error(ra, dec, solution['ra'], solution['dec'])
+                self.last_slew_error = error
                 logger.info(f"[{self.name}] - Position error {error}")
 
                 if error<CONFIG['global']['astap_acceptable_error']:
@@ -95,6 +98,7 @@ class BasicAutomate(threading.Thread, ABC):
                 logger.error(f"[{self.name}] - Error Solving {image}")
              
             retry+=1
+            self.slew_attempts = retry
             try:
                 if not CONFIG["global"].get("mode_debug", False):
                     for ext in ['.wcs', '.ini']:

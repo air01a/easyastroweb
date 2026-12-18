@@ -146,3 +146,26 @@ export type PolarStatus = {
   age: number | null;
   southern: boolean;
 };
+
+export type GotoTarget = { name: string; ra: number; dec: number }; // RA en heures, Déc en degrés (J2000)
+
+export type GotoStatus = {
+  state: "idle" | "slewing" | "solving" | "done" | "failed" | "stopped" | "error";
+  reason: string | null;
+  target: GotoTarget | null;
+  solve: boolean;
+  attempts: number;
+  error: number | null; // écart au dernier essai résolu, en degrés
+};
+
+export type GotoSearchResult = {
+  id: string;
+  name: string;
+  type: string;
+  ra: number;
+  dec: number;
+  magnitude: number | null;
+  size: number | null;
+};
+
+export type JogDirection = "north" | "south" | "east" | "west";

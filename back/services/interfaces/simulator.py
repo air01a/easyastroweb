@@ -5,7 +5,7 @@ from services.configurator import CONFIG
 import numpy as np
 from pathlib import Path
 from models.state import telescope_state
-from models.telescope_interface import TelescopeInterface
+from models.telescope_interface import TelescopeInterface, valid_move
 from imageprocessing.fitsprocessor import FitsImageManager
 from utils.calcul import apply_focus_blur
 from datetime import datetime, timezone
@@ -314,6 +314,19 @@ class SimulatorTelescope(TelescopeInterface):
         except Exception as e:
             logger.error(f"[TELESCOPE] - Error slewing to target: {e}")
             return False
+
+    def move_rates(self):
+        return ["8×", "32×", "128×", "Max"]
+
+    def move_axis(self, direction: str, speed: int) -> bool:
+        if not valid_move(direction, speed, len(self.move_rates())):
+            return False
+        logger.info(f"[TELESCOPE] - Simulated move {direction} at speed {speed}")
+        return True
+
+    def stop_axis(self) -> bool:
+        logger.info("[TELESCOPE] - Simulated move stopped")
+        return True
 
     def sync_to_coordinates(self, ra: float, dec: float) -> bool:
         """

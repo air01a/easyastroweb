@@ -6,7 +6,7 @@ from imageprocessing.fitsprocessor import FitsImageManager
 from utils.logger import logger
 from services.configurator import CONFIG
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 
 
 def _exclusive_capture(capture):
@@ -24,6 +24,14 @@ def _exclusive_capture(capture):
 
     wrapper._exclusive = True
     return wrapper
+
+
+DIRECTIONS = ("north", "south", "east", "west")
+
+
+def valid_move(direction: str, speed: int, count: int) -> bool:
+    """Direction connue et vitesse parmi les `count` proposées (au moins une : celle du pilote)."""
+    return direction in DIRECTIONS and isinstance(speed, int) and 0 <= speed < max(count, 1)
 
 
 class TelescopeInterface(ABC):
@@ -108,6 +116,22 @@ class TelescopeInterface(ABC):
     def slew_to_mount_coordinates(self, ra: float, dec: float):
         """Pointe dans les coordonnées de la monture, sans conversion depuis J2000."""
         return self.slew_to_target(ra, dec)
+
+    def move_rates(self) -> List[str]:
+        """Libellés des vitesses de déplacement manuel, de la plus lente à la plus rapide."""
+        return []
+
+    def move_axis(self, direction: str, speed: int) -> bool:
+        """Déplace la monture sur un axe jusqu'à stop_axis() ; False si non pris en charge.
+
+        direction : north/south (axe secondaire : Déc ou altitude), east/west (axe primaire :
+        AD ou azimut) ; speed : indice dans move_rates().
+        """
+        return False
+
+    def stop_axis(self) -> bool:
+        """Arrête un déplacement lancé par move_axis()."""
+        return False
 
     def get_pier_side(self) -> Optional[str]:
         """Côté du pilier où se trouve le tube : "east", "west", ou None si inconnu."""
