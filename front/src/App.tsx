@@ -21,6 +21,7 @@ const GeneralConfig = lazy(() => import("./config/general"));
 const DriverConfigPage = lazy(() => import("./config/driver"));
 const FocusHelper = lazy(()=>import("./focus/focus-helper"));
 const PolarPage = lazy(() => import("./polar/polar-page"));
+const GotoPage = lazy(() => import("./goto/goto-page"));
 const Map = lazy(()=>import("./map/celestial"));
 
 function App() {
@@ -142,6 +143,14 @@ function App() {
             element={
               <Suspense fallback={<div>Chargement de l'aide au focus...</div>}>
                 <FocusHelper />
+              </Suspense>
+            }
+          />
+          <Route
+            path="tools/goto"
+            element={
+              <Suspense fallback={<div>Chargement...</div>}>
+                <GotoPage />
               </Suspense>
             }
           />
