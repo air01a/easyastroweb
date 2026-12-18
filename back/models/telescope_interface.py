@@ -6,7 +6,7 @@ from imageprocessing.fitsprocessor import FitsImageManager
 from utils.logger import logger
 from services.configurator import CONFIG
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 
 
 def _exclusive_capture(capture):
@@ -27,11 +27,11 @@ def _exclusive_capture(capture):
 
 
 DIRECTIONS = ("north", "south", "east", "west")
-SPEEDS = 4  # 0 lente, 1 moyenne, 2 rapide, 3 maximale
 
 
-def valid_move(direction: str, speed: int) -> bool:
-    return direction in DIRECTIONS and isinstance(speed, int) and 0 <= speed < SPEEDS
+def valid_move(direction: str, speed: int, count: int) -> bool:
+    """Direction connue et vitesse parmi les `count` proposées (au moins une : celle du pilote)."""
+    return direction in DIRECTIONS and isinstance(speed, int) and 0 <= speed < max(count, 1)
 
 
 class TelescopeInterface(ABC):
@@ -117,11 +117,15 @@ class TelescopeInterface(ABC):
         """Pointe dans les coordonnées de la monture, sans conversion depuis J2000."""
         return self.slew_to_target(ra, dec)
 
+    def move_rates(self) -> List[str]:
+        """Libellés des vitesses de déplacement manuel, de la plus lente à la plus rapide."""
+        return []
+
     def move_axis(self, direction: str, speed: int) -> bool:
         """Déplace la monture sur un axe jusqu'à stop_axis() ; False si non pris en charge.
 
         direction : north/south (axe secondaire : Déc ou altitude), east/west (axe primaire :
-        AD ou azimut) ; speed : 0 (lente) à 3 (maximale).
+        AD ou azimut) ; speed : indice dans move_rates().
         """
         return False
 

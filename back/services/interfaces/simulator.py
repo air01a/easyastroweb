@@ -315,8 +315,11 @@ class SimulatorTelescope(TelescopeInterface):
             logger.error(f"[TELESCOPE] - Error slewing to target: {e}")
             return False
 
+    def move_rates(self):
+        return ["8×", "32×", "128×", "Max"]
+
     def move_axis(self, direction: str, speed: int) -> bool:
-        if not valid_move(direction, speed):
+        if not valid_move(direction, speed, len(self.move_rates())):
             return False
         logger.info(f"[TELESCOPE] - Simulated move {direction} at speed {speed}")
         return True

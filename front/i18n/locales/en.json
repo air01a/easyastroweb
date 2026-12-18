@@ -340,12 +340,7 @@
             "title": "Manual adjustment",
             "stop": "Stop",
             "speed": "Speed",
-            "speeds": {
-                "0": "Slow",
-                "1": "Medium",
-                "2": "Fast",
-                "3": "Max"
-            },
+            "driverSpeed": "Speed set by the driver",
             "hint": "Hold an arrow (or a keyboard arrow key) to move the mount; release to stop. Tracking stays on.",
             "failed": "Move refused: mount not connected, busy, or driver without manual motion.",
             "exposure": "Exposure (s)",

@@ -20,7 +20,7 @@ _jog = Jog(telescope_interface)
 
 class MoveRequest(BaseModel):
     direction: Literal["north", "south", "east", "west"]
-    speed: int = Field(1, ge=0, le=3)
+    speed: int = Field(0, ge=0, le=20)  # indice dans /goto/move/rates
 
 
 class GotoRequest(BaseModel):
@@ -89,6 +89,16 @@ def move(request: MoveRequest) -> Dict[str, Any]:
     if not _jog.move(request.direction, request.speed):
         raise HTTPException(status_code=502, detail="Mount refused the move")
     return {"moving": _jog.moving}
+
+
+@router.get("/move/rates")
+def move_rates() -> Dict[str, Any]:
+    """Vitesses proposées par la monture, de la plus lente à la plus rapide, et celle à présélectionner."""
+    try:
+        rates = list(_jog.interface.move_rates())
+    except Exception:
+        rates = []
+    return {"rates": rates, "default": max(len(rates) - 1, 0) // 3}
 
 
 @router.post("/move/stop")

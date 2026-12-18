@@ -36,6 +36,7 @@ class IndiProperty:
     label: str = ""
     perm: str = "rw"
     values: Dict[str, Any] = field(default_factory=dict)
+    labels: Dict[str, str] = field(default_factory=dict)  # libellé affichable de chaque élément
     # Numéro du dernier message reçu (compteur global du client) : permet de
     # distinguer la réponse à une commande d'une mise à jour antérieure.
     gen: int = 0
@@ -159,6 +160,7 @@ class IndiClient:
             for child in elem:
                 if kind != "blob":
                     prop.values[child.get("name")] = _parse_value(kind, child.text)
+                    prop.labels[child.get("name")] = child.get("label", "")
             with self._cond:
                 self._seq += 1
                 prop.gen = self._seq

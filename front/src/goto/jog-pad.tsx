@@ -8,13 +8,13 @@ import Input from "../../design-system/inputs/input";
 import type { JogDirection } from "../../types/api.type";
 
 const RENEW_MS = 300; // le back arrête la monture sans nouvelle au bout de 1,5 s
-const SPEEDS = [0, 1, 2, 3] as const;
 // Vue vers le sud dans l'hémisphère nord : l'est est à gauche, l'ouest à droite.
 const KEYS: Record<string, JogDirection> = { ArrowUp: "north", ArrowDown: "south", ArrowLeft: "east", ArrowRight: "west" };
 
 export default function JogPad({ disabled, altaz }: { disabled: boolean; altaz: boolean }) {
   const { t } = useTranslation();
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(0);
+  const [rates, setRates] = useState<string[]>([]);
   const [moving, setMoving] = useState<JogDirection | null>(null);
   const [failed, setFailed] = useState(false);
   const [exposure, setExposure] = useState("2");
@@ -43,6 +43,13 @@ export default function JogPad({ disabled, altaz }: { disabled: boolean; altaz: 
     send();
     timer.current = setInterval(send, RENEW_MS);
   }, [disabled, speed, stop]);
+
+  // Vitesses de la monture (crans du pilote INDI, échelle régulière en Alpaca).
+  useEffect(() => {
+    apiService.getMoveRates()
+      .then(({ rates, default: initial }) => { setRates(rates); setSpeed(initial); })
+      .catch(() => setRates([]));
+  }, []);
 
   // Flèches du clavier, sauf pendant une saisie.
   useEffect(() => {
@@ -162,12 +169,13 @@ export default function JogPad({ disabled, altaz }: { disabled: boolean; altaz: 
           <div>
             <p className="mb-1 text-slate-300">{t("goto.jog.speed")}</p>
             <div className="flex flex-wrap gap-2">
-              {SPEEDS.map((s) => (
-                <button key={s} type="button" onClick={() => setSpeed(s)} disabled={moving !== null}
+              {rates.map((rate, s) => (
+                <button key={rate} type="button" onClick={() => setSpeed(s)} disabled={moving !== null}
                   className={`rounded-lg px-3 py-1.5 ${speed === s ? "bg-sky-600 text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`}>
-                  {t(`goto.jog.speeds.${s}`)}
+                  {rate}
                 </button>
               ))}
+              {rates.length === 0 && <span className="text-slate-400">{t("goto.jog.driverSpeed")}</span>}
             </div>
           </div>
           <p className="text-xs text-slate-400">{t("goto.jog.hint")}</p>

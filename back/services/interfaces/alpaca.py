@@ -239,28 +239,39 @@ class AlpacaTelescope(TelescopeInterface):
             return False
         
 
-    # Vitesses MoveAxis en °/s : 2× sidéral, 0,1, 1, puis le maximum annoncé par la monture.
-    MOVE_RATES = (2 * 360.0 / 86164.0905, 0.1, 1.0, None)
-    DEFAULT_MAX_RATE = 2.0
+    # Vitesses de MoveAxis : échelle régulière en multiples du sidéral, puis le maximum de la monture.
+    SIDEREAL = 360.0 / 86164.0905  # °/s
+    MOVE_FACTORS = (8, 32, 128, 512)
+    DEFAULT_MAX_RATE = 2.0  # °/s, si la monture ne publie pas AxisRates
+
+    def _max_rate(self) -> float:
+        try:
+            return float(alpaca_telescope_client.axis_max_rate(0))
+        except Exception:
+            return self.DEFAULT_MAX_RATE
+
+    def _move_rates(self):
+        """[(libellé, °/s)] : les crans sous le maximum de la monture, puis ce maximum."""
+        maximum = self._max_rate()
+        rates = [(f"{f}×", f * self.SIDEREAL) for f in self.MOVE_FACTORS if f * self.SIDEREAL < maximum]
+        return rates + [("Max", maximum)]
+
+    def move_rates(self):
+        return [label for label, _ in self._move_rates()]
 
     def move_axis(self, direction: str, speed: int) -> bool:
-        if not valid_move(direction, speed):
-            return False
-        axis = 1 if direction in ("north", "south") else 0
-        if axis == 1:
-            sign = 1 if direction == "north" else -1
-        elif CONFIG["telescope"].get("altaz", False):
-            sign = 1 if direction == "west" else -1  # azimut croissant : vers l'ouest, face au sud
-        else:
-            sign = 1 if direction == "east" else -1  # ascension droite croissante : vers l'est
         try:
-            try:
-                maximum = float(alpaca_telescope_client.axis_max_rate(axis))
-            except Exception:
-                maximum = self.DEFAULT_MAX_RATE
-            rate = self.MOVE_RATES[speed]
-            rate = maximum if rate is None else min(rate, maximum)
-            alpaca_telescope_client.move_axis(axis, sign * rate)
+            rates = self._move_rates()
+            if not valid_move(direction, speed, len(rates)):
+                return False
+            axis = 1 if direction in ("north", "south") else 0
+            if axis == 1:
+                sign = 1 if direction == "north" else -1
+            elif CONFIG["telescope"].get("altaz", False):
+                sign = 1 if direction == "west" else -1  # azimut croissant : vers l'ouest, face au sud
+            else:
+                sign = 1 if direction == "east" else -1  # ascension droite croissante : vers l'est
+            alpaca_telescope_client.move_axis(axis, sign * rates[speed][1])
             return True
         except Exception as e:
             logger.error(f"[TELESCOPE] - Move {direction}: {e}")

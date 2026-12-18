@@ -470,6 +470,8 @@ export class ApiService {
 
   stopMove = () => this.request<{ moving: null }>('/goto/move/stop', { method: 'POST' });
 
+  getMoveRates = () => this.request<{ rates: string[]; default: number }>('/goto/move/rates', { method: 'GET' });
+
   /** Pose de contrôle (secondes entières), renvoyée en image. */
   async capture(exposition: number): Promise<Blob> {
     const response = await fetch(this.getFullUrl('/observation/capture'), {
