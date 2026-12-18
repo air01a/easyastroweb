@@ -84,3 +84,81 @@ def search_objects(query: str, limit: int = 20, path: Path = ONGC_PATH) -> List[
     found = found.assign(_exact=(found["m_num"] if cat == "M" else found["num"]) != wanted)
     found = found.sort_values(["_exact", "magnitude"], na_position="last").head(limit)
     return [_as_result(row, f"M{row.m_num}" if cat == "M" else f"{cat} {row.num}") for row in found.itertuples()]
+
+
+IDLE: Dict[str, Any] = {
+    "state": "idle",   # idle, slewing, solving, done, failed, stopped, error
+    "reason": None,    # cause d'une erreur, traduite par le front
+    "target": None,    # {name, ra (heures), dec (degrés)}
+    "solve": True,     # centrage par plate-solving
+    "attempts": 0,     # essais de pointage + plate-solving
+    "error": None,     # écart au dernier essai résolu, en degrés
+}
+
+_LOOP_STATES = {"slewing": "slewing", "plate_solving": "solving"}
+
+
+class GotoAutomate(BasicAutomate):
+    """Pointe une cible hors plan, avec ou sans centrage par plate-solving ; le suivi reste actif."""
+
+    def __init__(self, telescope_interface, target: Dict[str, Any], solve: bool):
+        super().__init__(telescope_interface, name="GOTO")
+        self.target = target
+        self.solve = solve
+        self.fit_path = Path(CONFIG["global"].get("fits_storage_dir")).resolve()
+        self._state = {**IDLE, "state": "slewing", "target": target, "solve": solve}
+
+    def snapshot(self) -> Dict[str, Any]:
+        return dict(self._state)
+
+    def request_stop(self) -> None:
+        self._stop_requested = True
+
+    def _update(self, **values) -> None:
+        self._state = {**self._state, **values}  # remplacé d'un bloc : lu par un autre thread
+
+    def _broadcast(self, status: str, provider: Optional[str] = None, type: str = "STATUS") -> None:
+        super().set_status(status, provider, type)
+
+    def set_status(self, status: str, provider: Optional[str] = None, type: str = "STATUS") -> None:
+        # Appelé par la boucle de pointage de BasicAutomate à chaque étape.
+        if status in _LOOP_STATES:
+            self._update(state=_LOOP_STATES[status], attempts=getattr(self, "slew_attempts", 0),
+                         error=getattr(self, "last_slew_error", None))
+        self._broadcast(status, provider, type)
+
+    def _execute_plan(self, plan=None) -> None:
+        self.is_running = True
+        ra, dec = self.target["ra"], self.target["dec"]
+        logger.info(f"[GOTO] - {self.target.get('name')} ({ra:.4f} h, {dec:.4f}°), plate-solving : {self.solve}")
+        try:
+            try:
+                self.telescope_interface.telescope_unpark()
+            except Exception as e:  # monture sans parking
+                logger.info(f"[GOTO] - Unpark: {e}")
+            if self.solve:
+                centered = self.slew_to_target(ra, dec)
+                values = {"attempts": self.slew_attempts, "error": self.last_slew_error}
+                if self._stop_requested:
+                    self._update(state="stopped", **values)
+                else:
+                    self._update(state="done" if centered else "failed", **values)
+            else:
+                self.automate_step = AUTOMATE_STEP["SLEWING"]
+                self._update(state="slewing")
+                self.telescope_interface.telescope_set_tracking(0)  # une monture ASCOM refuse de pointer sans suivi
+                try:
+                    self.telescope_interface.slew_to_target(ra, dec)
+                except Exception as e:
+                    logger.error(f"[GOTO] - Slew failed: {e}")
+                    self._update(state="error", reason="slew_failed")
+                    return
+                self.telescope_interface.telescope_set_tracking(0)
+                self._update(state="stopped" if self._stop_requested else "done", attempts=1)
+        except Exception as e:
+            logger.exception(f"[GOTO] - {e}")
+            self._update(state="error", reason="unexpected")
+        finally:
+            self.is_running = False
+            self.automate_step = AUTOMATE_STEP["IDLE"]
+            self._broadcast(self._state["state"])
