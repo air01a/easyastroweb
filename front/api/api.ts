@@ -1,5 +1,5 @@
 // services/api.ts
-import type { PlanType, SavedPlan, DarkLibraryType, DarkLibraryProcessType, PlansHistory, NightReport, ImageSettings, FhwmType, FwhmResults, DriverConfig, DriverTestResult, IndiDevices, PolarStatus, GotoStatus, GotoTarget, GotoSearchResult} from "../types/api.type";
+import type { PlanType, SavedPlan, DarkLibraryType, DarkLibraryProcessType, PlansHistory, NightReport, ImageSettings, FhwmType, FwhmResults, DriverConfig, DriverTestResult, IndiDevices, PolarStatus, GotoStatus, GotoTarget, GotoSearchResult, JogDirection} from "../types/api.type";
 import type { ConfigItems } from "../store/config.type";
 import type {Field} from '../types/dynamicform.type'
 
@@ -464,6 +464,20 @@ export class ApiService {
     this.request<GotoStatus>('/goto/start', { method: 'POST', body: JSON.stringify({ ...target, solve }) });
 
   stopGoto = () => this.request<GotoStatus>('/goto/stop', { method: 'POST' });
+
+  moveMount = (direction: JogDirection, speed: number) =>
+    this.request<{ moving: JogDirection | null }>('/goto/move', { method: 'POST', body: JSON.stringify({ direction, speed }) });
+
+  stopMove = () => this.request<{ moving: null }>('/goto/move/stop', { method: 'POST' });
+
+  /** Pose de contrôle (secondes entières), renvoyée en image. */
+  async capture(exposition: number): Promise<Blob> {
+    const response = await fetch(this.getFullUrl('/observation/capture'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ exposition }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.blob();
+  }
 
   async getOperationStatus(): Promise<number> {
     return this.request<number>('/status/operation_status',

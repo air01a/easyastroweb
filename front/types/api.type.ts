@@ -167,3 +167,5 @@ export type GotoSearchResult = {
   magnitude: number | null;
   size: number | null;
 };
+
+export type JogDirection = "north" | "south" | "east" | "west";

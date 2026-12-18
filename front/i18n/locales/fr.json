@@ -330,6 +330,33 @@
         "saved":"Pilote appliqué : {{connected}}/{{total}} appareils connectés"
     },
     "goto": {
+        "jog": {
+            "title": "Ajustement manuel",
+            "stop": "Arrêter",
+            "speed": "Vitesse",
+            "speeds": {
+                "0": "Lente",
+                "1": "Moyenne",
+                "2": "Rapide",
+                "3": "Maximale"
+            },
+            "hint": "Maintenir une flèche (ou une touche fléchée du clavier) pour déplacer la monture ; relâcher pour arrêter. Le suivi reste actif.",
+            "failed": "Déplacement refusé : monture non connectée, occupée, ou pilote sans commande de déplacement.",
+            "exposure": "Pose (s)",
+            "photo": "Photo de contrôle",
+            "eq": {
+                "north": "Nord",
+                "south": "Sud",
+                "east": "Est",
+                "west": "Ouest"
+            },
+            "altaz": {
+                "north": "Haut",
+                "south": "Bas",
+                "east": "Gauche",
+                "west": "Droite"
+            }
+        },
         "title": "Aller à un objet",
         "target": "Cible",
         "tabSearch": "Rechercher",

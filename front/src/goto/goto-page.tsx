@@ -12,6 +12,7 @@ import { formatDec, formatRa, parseDec, parseRa } from "../../lib/astro/coords";
 import { isObjectVisible } from "../../lib/astro/astro-utils";
 import { useCatalogStore, useObserverStore } from "../../store/store";
 import type { GotoSearchResult, GotoStatus, GotoTarget } from "../../types/api.type";
+import JogPad from "./jog-pad";
 
 const POLL_MS = 1000;
 const SEARCH_DELAY_MS = 300;
@@ -27,7 +28,7 @@ const formatOffset = (degrees: number) =>
 
 export default function GotoPage() {
   const { t } = useTranslation();
-  const { isConnected, observatory } = useObserverStore();
+  const { isConnected, observatory, telescope } = useObserverStore();
   const catalog = useCatalogStore((state) => state.catalog);
 
   const [tab, setTab] = useState<"search" | "coords">("search");
@@ -216,6 +217,8 @@ export default function GotoPage() {
           </div>
         </Card>
       )}
+
+      <JogPad disabled={running || pending} altaz={telescope.altaz === true} />
 
       {refused && <p role="alert" className="rounded-lg bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{refused}</p>}
 

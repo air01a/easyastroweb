@@ -336,6 +336,33 @@
         "mount": "Mount"
     },
     "goto": {
+        "jog": {
+            "title": "Manual adjustment",
+            "stop": "Stop",
+            "speed": "Speed",
+            "speeds": {
+                "0": "Slow",
+                "1": "Medium",
+                "2": "Fast",
+                "3": "Max"
+            },
+            "hint": "Hold an arrow (or a keyboard arrow key) to move the mount; release to stop. Tracking stays on.",
+            "failed": "Move refused: mount not connected, busy, or driver without manual motion.",
+            "exposure": "Exposure (s)",
+            "photo": "Check photo",
+            "eq": {
+                "north": "North",
+                "south": "South",
+                "east": "East",
+                "west": "West"
+            },
+            "altaz": {
+                "north": "Up",
+                "south": "Down",
+                "east": "Left",
+                "west": "Right"
+            }
+        },
         "title": "Go to object",
         "target": "Target",
         "tabSearch": "Search",
