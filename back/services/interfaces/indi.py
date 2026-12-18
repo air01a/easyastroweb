@@ -374,6 +374,25 @@ class IndiTelescope(TelescopeInterface):
 
     # ---------------------------------------------------------------- caméra
 
+    def _send_scope_info(self) -> None:
+        """Donne à la caméra la focale et l'ouverture du télescope configuré.
+
+        Le CCD Simulator en a besoin pour dessiner le champ d'étoiles ; une vraie caméra
+        les écrit dans l'en-tête FITS. Envoyé avant chaque pose : le télescope sélectionné
+        peut changer sans reconnexion.
+        """
+        if self.client.get_property(self.camera, "SCOPE_INFO") is None:
+            return
+        wanted = {
+            "FOCAL_LENGTH": float(CONFIG["telescope"].get("focale") or 0),
+            "APERTURE": float(CONFIG["telescope"].get("apperture") or 0),
+        }
+        if wanted["FOCAL_LENGTH"] <= 0:
+            return
+        if all(self.client.get_value(self.camera, "SCOPE_INFO", k) == v for k, v in wanted.items()):
+            return
+        self._command(self.camera, "SCOPE_INFO", "number", wanted, COMMAND_TIMEOUT)
+
     def camera_capture(self, expo: float, light: bool = True):
         if not self._require(self.camera, "Caméra"):
             return None
@@ -382,6 +401,7 @@ class IndiTelescope(TelescopeInterface):
                 frame = "FRAME_LIGHT" if light else "FRAME_DARK"
                 if not self.client.get_value(self.camera, "CCD_FRAME_TYPE", frame):
                     self._command(self.camera, "CCD_FRAME_TYPE", "switch", [frame], COMMAND_TIMEOUT)
+            self._send_scope_info()
             sent_at = time.monotonic()
             mark = self.client.mark(self.camera, "CCD_EXPOSURE")
             self.client.set_number(self.camera, "CCD_EXPOSURE", {"CCD_EXPOSURE_VALUE": float(expo)})

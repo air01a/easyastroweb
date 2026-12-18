@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 from typing import Dict, Union, List, Any
 import asyncio
@@ -20,6 +21,9 @@ CONFIG['filterwheel'] = {}
 
 
 CURRENT_DIR = Path(__file__).parent.resolve()
+CONFIG_DIR = CURRENT_DIR.parent / "config"
+# Configuration de base livrée avec l'application (simulateur, observatoire à Paris)
+DEFAULT_CONFIG_DIR = CURRENT_DIR.parent / "config.default"
 CONFIG_PATH = CURRENT_DIR.parent / "config" / "config.json"
 CONFIG_SCHEMA_PATH = CURRENT_DIR.parent / "models" / "configschema.json"
 OBSERVATORY_PATH = CURRENT_DIR.parent / "config" / "observatory.json"
@@ -31,6 +35,24 @@ CAMERAS_PATH = CURRENT_DIR.parent / "config" / "cameras.json"
 CAMERAS_SCHEMA_PATH = CURRENT_DIR.parent / "models" / "cameraschema.json"
 FILTERWHEELS_PATH = CURRENT_DIR.parent / "config" / "filterwheels.json"
 FILTERWHEELS_SCHEMA_PATH = CURRENT_DIR.parent / "models" / "filterwheelsschema.json"
+
+def ensure_config_files(config_dir: Path = CONFIG_DIR, defaults_dir: Path = DEFAULT_CONFIG_DIR) -> List[str]:
+    """Crée config_dir et y copie les fichiers de defaults_dir qui manquent.
+
+    Un fichier déjà présent n'est jamais écrasé : la configuration de l'utilisateur est conservée.
+    Retourne les noms des fichiers copiés.
+    """
+    config_dir.mkdir(parents=True, exist_ok=True)
+    copied: List[str] = []
+    if not defaults_dir.is_dir():
+        return copied
+    for source in sorted(defaults_dir.glob("*.json")):
+        target = config_dir / source.name
+        if not target.exists():
+            shutil.copyfile(source, target)
+            copied.append(source.name)
+    return copied
+
 
 def find_item_from_id(id: str, config: ConfigList):
     for item in config:
@@ -80,7 +102,8 @@ def _get_default(key, default, path):
     items = load_array_form_json(path)
 
     item = None
-    if key in default.keys():
+    # default.json absent : load_array_form_json renvoie [] au lieu d'un dictionnaire
+    if isinstance(default, dict) and key in default:
         item = find_item_from_id(default[key], items)
     if not item and len(items)>0:
         item = items[0]
@@ -244,5 +267,6 @@ async def check_data_format(
         return f"Unexpected fields: {', '.join(extra_fields)}"
     return None
 
+ensure_config_files()
 load_config()
 load_defaults()

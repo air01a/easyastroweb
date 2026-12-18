@@ -1,0 +1,16 @@
+[
+    {
+        "id": "simFlt",
+        "name": "Filter Simulator",
+        "filters": [
+            "Red",
+            "Green",
+            "Blue",
+            "H_Alpha",
+            "SII",
+            "OIII",
+            "LPR",
+            "Luminance"
+        ]
+    }
+]

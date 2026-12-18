@@ -36,7 +36,7 @@
     "description": "Plate solver: astap (external program) or seiza (built-in, pip install seiza)",
     "fieldType": "SELECT",
     "varType": "STR",
-    "defaultValue": "astap",
+    "defaultValue": "seiza",
     "possibleValue": [
       "astap",
       "seiza"

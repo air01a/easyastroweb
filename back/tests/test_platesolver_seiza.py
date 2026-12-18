@@ -1,4 +1,6 @@
+import json
 import os
+from pathlib import Path
 import sys
 import types
 
@@ -156,9 +158,20 @@ def test_seiza_not_installed_is_error_1(tmp_path, monkeypatch):
 
 # ------------------------------------------------------------------ choix du solveur
 
-def test_get_solver_defaults_to_astap(monkeypatch):
+def test_get_solver_defaults_to_seiza(monkeypatch):
     monkeypatch.delitem(CONFIG["global"], "plate_solver", raising=False)
+    assert isinstance(get_solver(CONFIG), ps.PlateSolveSeiza)
+
+
+def test_get_solver_builds_astap_when_selected(monkeypatch):
+    monkeypatch.setitem(CONFIG["global"], "plate_solver", "astap")
     assert isinstance(get_solver(CONFIG), PlateSolveAstap)
+
+
+def test_schema_default_solver_is_seiza():
+    schema = json.loads((Path(__file__).parent.parent / "models" / "configschema.json").read_text(encoding="utf-8"))
+    field = next(f for f in schema if f["fieldName"] == "plate_solver")
+    assert field["defaultValue"] == "seiza"
 
 
 def test_get_solver_builds_seiza_with_scale_from_optics(monkeypatch):

@@ -25,7 +25,7 @@ def get_solver(CONFIG):
     print(focale, pixel_x, pixel_y, pixel_size)
     resolution, _, _, fov = calculate_fov(focale, pixel_x, pixel_y, pixel_size)
     print("fov:",fov)
-    if CONFIG["global"].get("plate_solver", "astap") == "seiza":
+    if CONFIG["global"].get("plate_solver", "seiza") == "seiza":
         return PlateSolveSeiza(
             resolution,
             catalog=CONFIG["global"].get("seiza_catalog", ""),

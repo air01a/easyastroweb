@@ -67,5 +67,5 @@ pyvenv.cfg
 # catalogues téléchargés par starplot
 starplot-data/
 
-# plans enregistrés par l'utilisateur
-config/saved_plans.*
+# configuration locale de l'utilisateur (la base livrée est dans config.default/)
+config/

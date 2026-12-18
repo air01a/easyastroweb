@@ -10,6 +10,6 @@
         "telescope": "Telescope Simulator",
         "camera": "CCD Simulator",
         "focuser": "Focuser Simulator",
-        "filterwheel": "CCD Simulator"
+        "filterwheel": "Filter Simulator"
     }
 }

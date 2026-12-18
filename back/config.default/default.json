@@ -1,0 +1,6 @@
+{
+    "telescope": "simTel",
+    "observatory": "paris",
+    "camera": "simCam",
+    "filterwheel": "simFlt"
+}

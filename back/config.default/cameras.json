@@ -1,0 +1,14 @@
+[
+    {
+        "id": "simCam",
+        "name": "CCD Simulator",
+        "horizontal_pixels": 1280,
+        "vertical_pixels": 1024,
+        "pixel_size": 5.2,
+        "default_gain": 100,
+        "is_cooled": false,
+        "temperature": -15,
+        "binx_focuser": 1,
+        "biny_focuser": 1
+    }
+]

@@ -103,6 +103,15 @@ def test_capture_returns_2d_image(scope):
     assert telescope_state.last_picture is image.data
 
 
+def test_capture_sends_configured_optics_to_camera(scope, indi_server, monkeypatch):
+    # Sans focale, le CCD Simulator ne sait pas quel champ d'étoiles dessiner
+    # (« Telescope focal length is missing ») et le plate-solving échoue.
+    monkeypatch.setitem(CONFIG, "telescope", {"focale": 420, "apperture": 72})
+    assert scope.camera_capture(0.2) is not None
+    assert scope.client.get_value(indi_server["camera"], "SCOPE_INFO", "FOCAL_LENGTH") == 420
+    assert scope.client.get_value(indi_server["camera"], "SCOPE_INFO", "APERTURE") == 72
+
+
 def test_dark_capture_selects_dark_frame(scope, indi_server):
     assert scope.camera_capture(0.2, light=False) is not None
     assert scope.client.get_value(indi_server["camera"], "CCD_FRAME_TYPE", "FRAME_DARK") is True

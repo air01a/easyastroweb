@@ -1,0 +1,17 @@
+[
+    {
+        "id": "simTel",
+        "name": "Telescope Simulator",
+        "focale": 300,
+        "apperture": 120,
+        "altaz": false,
+        "meridian_flip": false,
+        "meridian_delay": 5,
+        "has_focuser": false,
+        "focuser_range": 250,
+        "focuser_step": 50,
+        "focuser_max_travel": 0,
+        "park_at_end": false,
+        "has_gps": false
+    }
+]
