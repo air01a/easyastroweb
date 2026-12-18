@@ -344,6 +344,7 @@
             "failed": "Déplacement refusé : monture non connectée, occupée, ou pilote sans commande de déplacement.",
             "exposure": "Pose (s)",
             "photo": "Photo de contrôle",
+            "loop": "En boucle",
             "eq": {
                 "north": "Nord",
                 "south": "Sud",

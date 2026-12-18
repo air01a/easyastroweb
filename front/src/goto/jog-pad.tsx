@@ -72,17 +72,58 @@ export default function JogPad({ disabled, altaz }: { disabled: boolean; altaz: 
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
 
   const seconds = Number(exposure.replace(",", "."));
-  const shoot = async () => {
+  const validExposure = Number.isInteger(seconds) && seconds >= 1 && seconds <= 60;
+
+  // Valeurs lues à chaque tour de la boucle, sans la relancer.
+  const secondsRef = useRef(seconds);
+  secondsRef.current = seconds;
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
+  const loopRef = useRef(false);
+  const shootingRef = useRef(false);
+  const [loop, setLoop] = useState(false);
+
+  const shootOnce = async (): Promise<boolean> => {
     setShooting(true);
     try {
-      const blob = await apiService.capture(seconds);
+      const blob = await apiService.capture(secondsRef.current);
       setPhoto(URL.createObjectURL(blob));
+      return true;
     } catch {
       setFailed(true);
+      return false;
     } finally {
       setShooting(false);
     }
   };
+
+  const runLoop = async () => {
+    if (shootingRef.current) return; // une pose est déjà en cours : la boucle la suivra
+    shootingRef.current = true;
+    try {
+      do {
+        if (disabledRef.current) {
+          // Pointage en cours : la route de capture renverrait l'ancienne image sans poser.
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          continue;
+        }
+        if (!(await shootOnce())) {
+          loopRef.current = false;
+          setLoop(false);
+        }
+      } while (loopRef.current);
+    } finally {
+      shootingRef.current = false;
+    }
+  };
+
+  const toggleLoop = (enabled: boolean) => {
+    loopRef.current = enabled;
+    setLoop(enabled);
+    if (enabled) runLoop();
+  };
+
+  useEffect(() => () => { loopRef.current = false; }, []); // quitter la page arrête la boucle
 
   const label = (direction: JogDirection) => t(`goto.jog.${altaz ? "altaz" : "eq"}.${direction}`);
 
@@ -136,10 +177,14 @@ export default function JogPad({ disabled, altaz }: { disabled: boolean; altaz: 
               {t("goto.jog.exposure")}
               <Input type="text" inputMode="numeric" className="w-16" value={exposure} onChange={(e) => setExposure(e.target.value)} />
             </label>
-            <Button disabled={disabled || shooting || moving !== null || !(Number.isInteger(seconds) && seconds >= 1 && seconds <= 60)} onClick={shoot}>
+            <Button disabled={disabled || shooting || loop || moving !== null || !validExposure} onClick={runLoop}>
               {shooting ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
             </Button>
             <span className="text-slate-400">{t("goto.jog.photo")}</span>
+            <label className="flex items-center gap-2 text-slate-300">
+              <input type="checkbox" checked={loop} disabled={!validExposure && !loop} onChange={(e) => toggleLoop(e.target.checked)} />
+              {t("goto.jog.loop")}
+            </label>
           </div>
         </div>
       </div>

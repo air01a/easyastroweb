@@ -350,6 +350,7 @@
             "failed": "Move refused: mount not connected, busy, or driver without manual motion.",
             "exposure": "Exposure (s)",
             "photo": "Check photo",
+            "loop": "Loop",
             "eq": {
                 "north": "North",
                 "south": "South",
