@@ -1,7 +1,7 @@
 """Outil « Aller à un objet » : recherche OpenNGC et pointage hors plan."""
 import math
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -10,10 +10,17 @@ from models.state import telescope_state
 from services import polar_math
 from services.configurator import CONFIG
 from services.goto import IDLE, GotoAutomate, search_objects
+from services.jog import Jog
 from services.telescope_interface import automate_running, telescope_interface
 
 router = APIRouter(prefix="/goto", tags=["goto"])
 _automate: Optional[GotoAutomate] = None
+_jog = Jog(telescope_interface)
+
+
+class MoveRequest(BaseModel):
+    direction: Literal["north", "south", "east", "west"]
+    speed: int = Field(1, ge=0, le=3)
 
 
 class GotoRequest(BaseModel):
@@ -55,6 +62,7 @@ def start(request: GotoRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=409, detail="Hardware busy")
     if altitude(request.ra, request.dec) < 0:
         raise HTTPException(status_code=422, detail="below_horizon")
+    _jog.stop()  # un ajustement manuel en cours ne doit pas croiser le pointage
     target = {"name": request.name, "ra": request.ra, "dec": request.dec}
     _automate = GotoAutomate(telescope_interface, target, request.solve)
     telescope_state.scheduler = _automate
@@ -69,3 +77,21 @@ def stop() -> Dict[str, Any]:
     _automate.request_stop()
     _automate.join(timeout=5)  # un pointage ou une pose en cours se termine d'abord
     return _automate.snapshot()
+
+
+@router.post("/move")
+def move(request: MoveRequest) -> Dict[str, Any]:
+    """Démarre ou renouvelle un déplacement manuel ; à répéter tant que la flèche est maintenue."""
+    if not telescope_state.is_telescope_connected:
+        raise HTTPException(status_code=503, detail="Mount not connected")
+    if automate_running():
+        raise HTTPException(status_code=409, detail="Hardware busy")
+    if not _jog.move(request.direction, request.speed):
+        raise HTTPException(status_code=502, detail="Mount refused the move")
+    return {"moving": _jog.moving}
+
+
+@router.post("/move/stop")
+def stop_move() -> Dict[str, Any]:
+    _jog.stop()
+    return {"moving": None}

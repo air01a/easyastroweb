@@ -151,3 +151,146 @@ def test_builtin_simulator_accepts():
     assert mount.move_axis("north", 1) is True
     assert mount.stop_axis() is True
     assert mount.move_axis("nowhere", 1) is False
+
+
+# ------------------------------------------------------- contrôleur (arrêt automatique)
+
+from services.jog import Jog  # noqa: E402
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+class Mount:
+    def __init__(self, accept=True):
+        self.calls = []
+        self.accept = accept
+
+    def move_axis(self, direction, speed):
+        self.calls.append(("move", direction, speed))
+        return self.accept
+
+    def stop_axis(self):
+        self.calls.append(("stop",))
+        return True
+
+    def telescope_set_tracking(self, rate):
+        self.calls.append(("track", rate))
+        return True
+
+
+@pytest.fixture
+def jog():
+    clock = Clock()
+    return Jog(Mount(), timeout=1.5, clock=clock, watchdog=False), clock
+
+
+def test_renewal_does_not_resend_the_order(jog):
+    j, clock = jog
+    assert j.move("north", 1) is True
+    clock.now = 1.0
+    assert j.move("north", 1) is True
+    clock.now = 2.0  # 1 s après le renouvellement : toujours en mouvement
+    j.check()
+    assert j.moving == "north"
+    assert j.interface.calls == [("move", "north", 1)]
+
+
+def test_new_direction_stops_then_moves(jog):
+    j, _ = jog
+    j.move("north", 1)
+    j.move("east", 1)
+    assert j.interface.calls == [("move", "north", 1), ("stop",), ("move", "east", 1)]
+    assert j.moving == "east"
+
+
+def test_speed_change_resends(jog):
+    j, _ = jog
+    j.move("north", 1)
+    j.move("north", 3)
+    assert j.interface.calls[-1] == ("move", "north", 3)
+
+
+def test_watchdog_stops_and_restores_tracking(jog):
+    j, clock = jog
+    j.move("west", 2)
+    clock.now = 1.6
+    j.check()
+    assert j.moving is None
+    assert j.interface.calls[-2:] == [("stop",), ("track", 0)]
+
+
+def test_stop_without_motion_sends_nothing(jog):
+    j, _ = jog
+    j.stop()
+    assert j.interface.calls == []
+
+
+def test_refused_move_leaves_nothing_moving(jog):
+    j, _ = jog
+    j.interface.accept = False
+    assert j.move("north", 1) is False
+    assert j.moving is None
+
+
+def test_real_watchdog_thread_stops_a_forgotten_move():
+    import time
+    j = Jog(Mount(), timeout=0.2)
+    j.move("north", 0)
+    time.sleep(0.6)
+    assert j.moving is None
+    assert ("stop",) in j.interface.calls
+
+
+# ------------------------------------------------------------------ routes
+
+from fastapi import HTTPException  # noqa: E402
+
+from models.state import telescope_state  # noqa: E402
+from routes import goto as route  # noqa: E402
+
+
+@pytest.fixture
+def routes(monkeypatch):
+    j = Jog(Mount(), watchdog=False)
+    monkeypatch.setattr(route, "_jog", j)
+    monkeypatch.setattr(telescope_state, "is_telescope_connected", True)
+    monkeypatch.setattr(telescope_state, "scheduler", None)
+    monkeypatch.setattr(telescope_state, "dark_processor", None)
+    return j
+
+
+def test_route_move_and_stop(routes):
+    assert route.move(route.MoveRequest(direction="north", speed=2)) == {"moving": "north"}
+    assert route.stop_move() == {"moving": None}
+    assert routes.interface.calls[0] == ("move", "north", 2)
+
+
+def test_route_move_mount_not_connected(routes, monkeypatch):
+    monkeypatch.setattr(telescope_state, "is_telescope_connected", False)
+    with pytest.raises(HTTPException) as err:
+        route.move(route.MoveRequest(direction="north", speed=2))
+    assert err.value.status_code == 503
+
+
+def test_route_move_refused_while_automate_runs(routes, monkeypatch):
+    class Alive:
+        def is_alive(self):
+            return True
+    monkeypatch.setattr(telescope_state, "scheduler", Alive())
+    with pytest.raises(HTTPException) as err:
+        route.move(route.MoveRequest(direction="north", speed=2))
+    assert err.value.status_code == 409
+
+
+def test_route_rejects_bad_direction():
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        route.MoveRequest(direction="up", speed=2)
+    with pytest.raises(ValidationError):
+        route.MoveRequest(direction="north", speed=4)
