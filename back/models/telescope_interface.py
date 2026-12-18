@@ -26,6 +26,14 @@ def _exclusive_capture(capture):
     return wrapper
 
 
+DIRECTIONS = ("north", "south", "east", "west")
+SPEEDS = 4  # 0 lente, 1 moyenne, 2 rapide, 3 maximale
+
+
+def valid_move(direction: str, speed: int) -> bool:
+    return direction in DIRECTIONS and isinstance(speed, int) and 0 <= speed < SPEEDS
+
+
 class TelescopeInterface(ABC):
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -108,6 +116,18 @@ class TelescopeInterface(ABC):
     def slew_to_mount_coordinates(self, ra: float, dec: float):
         """Pointe dans les coordonnées de la monture, sans conversion depuis J2000."""
         return self.slew_to_target(ra, dec)
+
+    def move_axis(self, direction: str, speed: int) -> bool:
+        """Déplace la monture sur un axe jusqu'à stop_axis() ; False si non pris en charge.
+
+        direction : north/south (axe secondaire : Déc ou altitude), east/west (axe primaire :
+        AD ou azimut) ; speed : 0 (lente) à 3 (maximale).
+        """
+        return False
+
+    def stop_axis(self) -> bool:
+        """Arrête un déplacement lancé par move_axis()."""
+        return False
 
     def get_pier_side(self) -> Optional[str]:
         """Côté du pilier où se trouve le tube : "east", "west", ou None si inconnu."""

@@ -15,7 +15,7 @@ import numpy as np
 from astropy.io import fits
 
 from models.state import telescope_state
-from models.telescope_interface import TelescopeInterface
+from models.telescope_interface import SPEEDS, TelescopeInterface, valid_move
 from services.configurator import CONFIG
 from services.drivers.indi_client import IndiClient, IndiError
 from utils.calcul import j2000_to_date
@@ -231,6 +231,39 @@ class IndiTelescope(TelescopeInterface):
 
     def sync_to_coordinates(self, ra: float, dec: float) -> bool:
         return self._goto("SYNC", ra, dec, COMMAND_TIMEOUT)
+
+    _MOTION = {
+        "north": ("TELESCOPE_MOTION_NS", "MOTION_NORTH", "MOTION_SOUTH"),
+        "south": ("TELESCOPE_MOTION_NS", "MOTION_SOUTH", "MOTION_NORTH"),
+        "west": ("TELESCOPE_MOTION_WE", "MOTION_WEST", "MOTION_EAST"),
+        "east": ("TELESCOPE_MOTION_WE", "MOTION_EAST", "MOTION_WEST"),
+    }
+
+    def move_axis(self, direction: str, speed: int) -> bool:
+        if not valid_move(direction, speed) or not self._require(self.telescope, "Monture"):
+            return False
+        try:
+            # Sans attendre la réponse : les flèches doivent réagir tout de suite.
+            rates = self.client.get_property(self.telescope, "TELESCOPE_SLEW_RATE")
+            if rates is not None and rates.values:
+                names = list(rates.values)
+                self.client.set_switch(self.telescope, "TELESCOPE_SLEW_RATE",
+                                       [names[round(speed * (len(names) - 1) / (SPEEDS - 1))]])
+            prop, on, off = self._MOTION[direction]
+            self.client.set_switch(self.telescope, prop, [on], [off])
+            return True
+        except Exception as e:
+            logger.error(f"[TELESCOPE] - Move {direction}: {e}")
+            return False
+
+    def stop_axis(self) -> bool:
+        try:
+            self.client.set_switch(self.telescope, "TELESCOPE_MOTION_NS", [], ["MOTION_NORTH", "MOTION_SOUTH"])
+            self.client.set_switch(self.telescope, "TELESCOPE_MOTION_WE", [], ["MOTION_WEST", "MOTION_EAST"])
+            return True
+        except Exception as e:
+            logger.error(f"[TELESCOPE] - Stop move: {e}")
+            return False
 
     def telescope_park(self) -> bool:
         if not self._require(self.telescope, "Monture"):

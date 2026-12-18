@@ -5,7 +5,7 @@ from utils.logger import logger
 from services.configurator import CONFIG
 import numpy as np
 from models.state import telescope_state
-from models.telescope_interface import TelescopeInterface
+from models.telescope_interface import TelescopeInterface, valid_move
 
 
 PARK_TIMEOUT = 180  # secondes
@@ -238,6 +238,43 @@ class AlpacaTelescope(TelescopeInterface):
             logger.error("[TELESCOPE] - Error setting tracking")
             return False
         
+
+    # Vitesses MoveAxis en °/s : 2× sidéral, 0,1, 1, puis le maximum annoncé par la monture.
+    MOVE_RATES = (2 * 360.0 / 86164.0905, 0.1, 1.0, None)
+    DEFAULT_MAX_RATE = 2.0
+
+    def move_axis(self, direction: str, speed: int) -> bool:
+        if not valid_move(direction, speed):
+            return False
+        axis = 1 if direction in ("north", "south") else 0
+        if axis == 1:
+            sign = 1 if direction == "north" else -1
+        elif CONFIG["telescope"].get("altaz", False):
+            sign = 1 if direction == "west" else -1  # azimut croissant : vers l'ouest, face au sud
+        else:
+            sign = 1 if direction == "east" else -1  # ascension droite croissante : vers l'est
+        try:
+            try:
+                maximum = float(alpaca_telescope_client.axis_max_rate(axis))
+            except Exception:
+                maximum = self.DEFAULT_MAX_RATE
+            rate = self.MOVE_RATES[speed]
+            rate = maximum if rate is None else min(rate, maximum)
+            alpaca_telescope_client.move_axis(axis, sign * rate)
+            return True
+        except Exception as e:
+            logger.error(f"[TELESCOPE] - Move {direction}: {e}")
+            return False
+
+    def stop_axis(self) -> bool:
+        ok = True
+        for axis in (0, 1):
+            try:
+                alpaca_telescope_client.move_axis(axis, 0.0)
+            except Exception as e:
+                logger.error(f"[TELESCOPE] - Stop axis {axis}: {e}")
+                ok = False
+        return ok
 
     def telescope_stop_tracking(self) -> bool:
         try:
