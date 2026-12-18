@@ -1,0 +1,69 @@
+#!/bin/bash
+# Publie une release GitHub en incrémentant la version à partir du dernier tag.
+#   bash release          → version mineure : v0.1.1 → v0.2.0
+#   bash release patch    → correctif       : v0.1.1 → v0.1.2
+#   bash release major    → majeure         : v0.1.1 → v1.0.0
+#   bash release --dry-run [minor|patch|major] → affiche la version suivante, ne fait rien
+set -euo pipefail
+cd "$(dirname "$0")"
+
+DRY_RUN=false
+if [ "${1:-}" = "--dry-run" ]; then
+    DRY_RUN=true
+    shift
+fi
+PART="${1:-minor}"
+
+# --- vérifications -----------------------------------------------------------
+if [ "$(git branch --show-current)" != "main" ]; then
+    echo "Erreur : la release se fait depuis main (branche actuelle : $(git branch --show-current))." >&2
+    exit 1
+fi
+git fetch --tags --quiet origin
+
+# --- calcul de la version ----------------------------------------------------
+LAST=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+LAST=${LAST:-v0.0.0}
+IFS=. read -r MAJOR MINOR PATCH <<< "${LAST#v}"
+case "$PART" in
+    major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+    minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+    patch) PATCH=$((PATCH + 1)) ;;
+    *) echo "Erreur : « $PART » inconnu, attendu minor, patch ou major." >&2; exit 1 ;;
+esac
+VERSION="$MAJOR.$MINOR.$PATCH"
+TAG="v$VERSION"
+ZIP="easyastroweb-$TAG.zip"
+
+echo "Dernière version : $LAST → nouvelle version : $TAG"
+if $DRY_RUN; then
+    exit 0
+fi
+# Les fichiers non suivis sont tolérés ; les modifications non commitées, non :
+# le tag ne les contiendrait pas, alors que le zip si.
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "Erreur : des modifications ne sont pas commitées. Commite-les avant la release." >&2
+    git status --short --untracked-files=no >&2
+    exit 1
+fi
+read -r -p "Publier $TAG ? [o/N] " ANSWER
+[ "$ANSWER" = "o" ] || { echo "Annulé."; exit 1; }
+
+# --- version dans le front, commit et tag ------------------------------------
+(cd front && npm version "$VERSION" --no-git-tag-version --allow-same-version > /dev/null)
+git add front/package.json front/package-lock.json
+git commit -m "chore(release): $TAG"
+git tag -a "$TAG" -m "$TAG"
+git push origin main "$TAG"
+
+# --- build et archive --------------------------------------------------------
+bash build                                 # compile le front dans back/frontend
+rm -f "$ZIP"
+# fits/ et dark/ (images locales) ne sont pas livrés : l'application les recrée au besoin.
+zip -qr "$ZIP" back \
+    -x "back/venv/*" "back/config/*" "*/__pycache__/*" "back/tests/*" \
+       "back/.pytest_cache/*" "back/pyvenv.cfg" "back/config.json" \
+       "back/dark/*" "back/fits/*"
+
+gh release create "$TAG" "$ZIP" --generate-notes
+echo "Release $TAG publiée."
